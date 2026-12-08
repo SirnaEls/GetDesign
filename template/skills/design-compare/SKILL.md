@@ -9,10 +9,10 @@ description: Fait produire la même proposition d'écran ou de composant par Cla
 1. Formule une demande précise et autonome : écran ou composant, parcours concerné, contenu réel attendu, contraintes (desktop/mobile, état). Exemple : "Écran d'accueil du tableau de bord pour un freelance qui ouvre l'app le lundi matin : ses 3 factures en retard, son CA du mois, une action principale 'Relancer'. Desktop 1440px."
 2. Lance depuis la racine du projet :
    ```bash
-   npx getdesign compare "<demande>"            # Claude + GPT + Gemini + fusion
-   npx getdesign compare "<demande>" --only claude,gemini
+   getdesign compare "<demande>"            # Claude + GPT + Gemini + fusion
+   getdesign compare "<demande>" --only claude,gemini
    ```
-   (ou bouton "Comparer" dans l'onglet Versions du Studio). Avant la première comparaison, lance `npx getdesign doctor` : il vérifie chaque clé et chaque modèle sans rien générer. Les clés viennent de `.env` : `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`. Le contexte envoyé = brief, vision, cahier des charges, parcours, règles, moodboard (notes + jusqu'à 6 images) et tokens.
+   (ou bouton "Comparer" dans l'onglet Versions du Studio). Avant la première comparaison, lance `getdesign doctor` : il vérifie chaque clé et chaque modèle sans rien générer. Les clés viennent de `.env` : `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`. Le contexte envoyé = brief, vision, cahier des charges, parcours, règles, moodboard (notes + jusqu'à 6 images) et tokens.
 3. Les résultats arrivent dans `design/versions/<date>-<slug>/` : `claude.html`, `gpt.html`, `gemini.html`, `fusion.html`, `judge.md` (analyse et notes du juge), `meta.json`. Le Studio les affiche côte à côte.
 
 ## Itérer

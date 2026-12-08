@@ -1,0 +1,4 @@
+{
+  "$help": "Références du moodboard. Ajoute-les depuis le Studio (glisser-déposer, liens) ou demande à Claude (/design-moodboard). keep = ce qu'on garde, avoid = ce qu'on évite.",
+  "refs": []
+}

@@ -1,0 +1,23 @@
+---
+name: design-compare
+description: Fait produire la même proposition d'écran ou de composant par Claude, GPT et Gemini, puis fusionne le meilleur des trois avec un modèle juge. À utiliser pour explorer une direction, un écran clé ou un composant quand l'utilisateur veut plusieurs options ou "le meilleur des trois modèles".
+---
+
+# Comparaison multi-modèles
+
+## Lancer
+1. Formule une demande précise et autonome : écran ou composant, parcours concerné, contenu réel attendu, contraintes (desktop/mobile, état). Exemple : "Écran d'accueil du tableau de bord pour un freelance qui ouvre l'app le lundi matin : ses 3 factures en retard, son CA du mois, une action principale 'Relancer'. Desktop 1440px."
+2. Lance depuis la racine du projet :
+   ```bash
+   npx getdesign compare "<demande>"            # Claude + GPT + Gemini + fusion
+   npx getdesign compare "<demande>" --only claude,gemini
+   ```
+   (ou bouton "Comparer" dans l'onglet Versions du Studio). Les clés viennent de `.env` : `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`. Le contexte envoyé = brief, vision, cahier des charges, parcours, règles, moodboard (notes + jusqu'à 6 images) et tokens.
+3. Les résultats arrivent dans `design/versions/<date>-<slug>/` : `claude.html`, `gpt.html`, `gemini.html`, `fusion.html`, `judge.md` (analyse et notes du juge), `meta.json`. Le Studio les affiche côte à côte.
+
+## Itérer
+1. Lis `judge.md` et le `feedback` de l'utilisateur dans `meta.json` (notes, commentaires, version `adopted`).
+2. Résume en 3 lignes ce qui ressort, puis propose : relancer avec une demande affinée, ou retoucher toi-même la version retenue (crée `v2.html` dans le même dossier, le Studio l'affiche).
+3. Quand une version est adoptée :
+   - Reporte les décisions durables dans `rules.md`, `vision.md` ou `tokens.json`.
+   - Implémente-la dans l'app avec `design-apply` (en traduisant le HTML vers les composants et la stack du projet, pas en copiant-collant).

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/tokens.css">
+<style>
+  body { margin: 0; padding: var(--spacing-8); background: var(--color-bg); color: var(--color-fg); font-family: var(--font-body); }
+  .row { display: flex; gap: var(--spacing-3); align-items: center; flex-wrap: wrap; }
+  .btn { font: 500 var(--text-sm)/1 var(--font-body); padding: var(--spacing-3) var(--spacing-4); border-radius: var(--radius-md);
+         border: 1px solid transparent; cursor: pointer; transition: background var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .primary { background: var(--color-accent); color: var(--color-accent-fg); }
+  .secondary { background: var(--color-surface); color: var(--color-fg); border-color: var(--color-border); }
+  .secondary:hover { background: var(--color-surface-2); }
+  .ghost { background: transparent; color: var(--color-muted); }
+  .ghost:hover { color: var(--color-fg); }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <button class="btn primary">Créer le projet</button>
+    <button class="btn secondary">Importer</button>
+    <button class="btn ghost">Annuler</button>
+    <button class="btn primary" disabled>Enregistrement…</button>
+  </div>
+</body>
+</html>

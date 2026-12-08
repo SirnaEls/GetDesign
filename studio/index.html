@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>getdesign Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317161a'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f4f2ee'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/tokens.css" id="project-tokens">
+</head>
+<body>
+  <aside class="side">
+    <div class="side-head">
+      <div class="mark" aria-hidden="true"></div>
+      <div>
+        <div class="proj" id="proj-name">getdesign</div>
+        <div class="proj-sub" id="live"><span class="dot"></span>Live</div>
+      </div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <div class="label">Aperçu</div>
+      <div class="seg" id="theme-seg">
+        <button data-theme-btn="" class="on">Clair</button>
+        <button data-theme-btn="dark">Sombre</button>
+      </div>
+      <div class="hint">Modifie <code>design/</code> depuis Claude Code : le Studio se met à jour tout seul.</div>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <div id="toasts" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

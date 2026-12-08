@@ -1,0 +1,22 @@
+---
+name: design-apply
+description: Applique le design system du projet pendant le développement de features. À utiliser AVANT d'écrire ou modifier toute interface (page, composant, formulaire, email, état vide) dans l'app.
+---
+
+# Appliquer le design system en développant
+
+## Avant de coder
+1. Lis `design/rules.md` (règles du projet en premier), `design/vision.md` → "Direction retenue", et le parcours concerné dans `design/parcours.md`.
+2. Regarde les tokens disponibles (`design/build/tokens.json`) et les composants de référence (`design/components/`, puis les composants déjà présents dans le code de l'app). Réutilise avant de créer.
+3. Si une version a été retenue pour cet écran dans `design/versions/*/meta.json` (`adopted`), pars de ce fichier et des commentaires `feedback`.
+
+## En codant
+- Styles uniquement via les tokens : `var(--color-…)`, `var(--spacing-…)`, etc., ou les classes Tailwind générées depuis `design/build/tailwind.css` (`bg-surface`, `text-muted`, `font-display`, `rounded-md`…). Aucune valeur hex, px arbitraire ou police en dur.
+- Un besoin non couvert : ajoute le token dans `design/tokens.json` et dis-le, plutôt que de contourner.
+- Implémente tous les états : vide, chargement, erreur, rempli ; hover, focus visible, désactivé.
+- Copy réelle et spécifique, dans le ton défini dans `vision.md`.
+
+## Après
+- Passe la checklist de `design-review` sur ce que tu viens d'écrire et corrige avant de rendre la main.
+- Si tu as créé un composant réutilisable, ajoute une démo HTML dans `design/components/<nom>.html` (lien `/tokens.css`) pour qu'il apparaisse dans le Studio.
+- Si l'utilisateur a exprimé une préférence durable ("jamais de modale pour ça"), ajoute-la dans `rules.md` → "Règles du projet".

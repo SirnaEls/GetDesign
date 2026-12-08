@@ -1,0 +1,406 @@
+// Studio getdesign : vanilla JS, aucune dépendance. Lit /api/design, se rafraîchit via /events (SSE).
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+
+const ROUTES = [
+  ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
+  ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['regles', 'Règles'],
+];
+const LABEL = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', fusion: 'Fusion' };
+const state = {
+  data: null, theme: '', stamp: Date.now(), version: null, focus: null, viewport: 'desktop',
+  log: [], running: false, pending: false,
+};
+
+/* ---------- Markdown minimal ---------- */
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
+    .replace(/(^|\W)_([^_]+)_(?=\W|$)/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+function md(src = '') {
+  const lines = src.replace(/<!--[\s\S]*?-->/g, '').split('\n');
+  let html = '', list = null, para = [], code = null, quote = [];
+  const flushP = () => { if (para.length) { html += `<p>${inline(para.join(' '))}</p>`; para = []; } };
+  const flushL = () => { if (list) { html += `<${list.t}>${list.items.map(i => `<li>${inline(i)}</li>`).join('')}</${list.t}>`; list = null; } };
+  const flushQ = () => { if (quote.length) { html += `<blockquote>${md(quote.join('\n'))}</blockquote>`; quote = []; } };
+  for (const line of lines) {
+    if (code !== null) { if (/^```/.test(line)) { html += `<pre><code>${esc(code)}</code></pre>`; code = null; } else code += line + '\n'; continue; }
+    if (/^```/.test(line)) { flushP(); flushL(); flushQ(); code = ''; continue; }
+    const q = line.match(/^>\s?(.*)/); if (q) { flushP(); flushL(); quote.push(q[1]); continue; } else flushQ();
+    const h = line.match(/^(#{1,4})\s+(.*)/); if (h) { flushP(); flushL(); html += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; continue; }
+    const li = line.match(/^\s*([-*]|\d+\.)\s+(.*)/);
+    if (li) { flushP(); const t = /\d/.test(li[1]) ? 'ol' : 'ul'; if (!list || list.t !== t) { flushL(); list = { t, items: [] }; } list.items.push(li[2]); continue; }
+    if (!line.trim()) { flushP(); flushL(); continue; }
+    if (list && /^\s{2,}/.test(line)) { list.items[list.items.length - 1] += ' ' + line.trim(); continue; }
+    para.push(line.trim());
+  }
+  flushP(); flushL(); flushQ();
+  return html;
+}
+const isBlank = s => !s.replace(/<!--[\s\S]*?-->/g, '').split('\n').some(l => l.trim() && !/^#|^>|^_.*_$|^-\s*[^:]*:\s*$|^\d+\.\s*_/.test(l.trim()) && !/^-\s*$/.test(l.trim()));
+
+/* ---------- Couleurs ---------- */
+const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+function rgbOf(color) {
+  ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data; return { r, g, b, a };
+}
+const hexOf = c => { const { r, g, b } = rgbOf(c); return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase(); };
+function lum({ r, g, b }) { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); }
+function contrast(a, b) { const [x, y] = [lum(rgbOf(a)), lum(rgbOf(b))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); }
+function ratioTag(a, b, min = 4.5) { const r = contrast(a, b); return `<span class="ratio ${r >= min ? 'ok' : 'bad'}" title="Contraste WCAG (min ${min})">${r.toFixed(1)}</span>`; }
+
+const probe = document.createElement('div'); probe.style.display = 'none'; document.body.append(probe);
+function cssVar(name) { probe.dataset.theme = state.theme; if (!state.theme) delete probe.dataset.theme; return getComputedStyle(probe).getPropertyValue(name).trim(); }
+const kebab = s => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[\s_.]+/g, '-').toLowerCase();
+function groupEntries(tree, path = []) {
+  const out = [];
+  for (const [k, v] of Object.entries(tree || {})) {
+    if (k.startsWith('$')) continue;
+    if (v && typeof v === 'object' && '$value' in v) out.push({ key: [...path, k].join('.'), name: [...path, k].join('-'), value: v.$value, desc: v.$description || '' });
+    else if (v && typeof v === 'object') out.push(...groupEntries(v, [...path, k]));
+    else out.push({ key: [...path, k].join('.'), name: [...path, k].join('-'), value: v, desc: '' });
+  }
+  return out;
+}
+
+/* ---------- Pages ---------- */
+const head = (title, sub, right = '') => `<div class="page-head"><div><h1 class="page">${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>${right}</div>`;
+
+const pages = {
+  vision(d) {
+    const order = ['brief', 'vision', 'journeys', 'specs'];
+    return head('Vision', 'Ce que l\'IA doit comprendre du produit avant de dessiner quoi que ce soit. Rempli avec <code>/design-brief</code>.') +
+      `<div class="docs">${order.map(k => {
+        const doc = d.docs[k];
+        return `<article class="panel doc md ${isBlank(doc.content) ? 'blank' : ''}"><div class="doc-meta"><span class="label">${esc(doc.title)}</span><code>design/${esc(doc.file)}</code></div>${md(doc.content) || '<p><em>Vide</em></p>'}</article>`;
+      }).join('')}</div>`;
+  },
+
+  moodboard(d) {
+    const refs = d.moodboard.refs || [];
+    const card = r => `<button class="panel ref" data-ref="${esc(r.id)}">
+        ${r.image ? `<img src="/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="${esc(r.title)}" loading="lazy">` : `<div class="linkcard">${esc(r.source || host(r.url) || 'lien')}</div>`}
+        <div class="ref-b">
+          <div class="ref-t">${esc(r.title || host(r.url) || 'Sans titre')}</div>
+          ${r.note ? `<div class="ref-n">${esc(r.note)}</div>` : ''}
+          ${r.keep || r.avoid ? `<div class="keepavoid">${r.keep ? `<div class="k"><b>Garder</b> ${esc(r.keep)}</div>` : ''}${r.avoid ? `<div class="a"><b>Éviter</b> ${esc(r.avoid)}</div>` : ''}</div>` : ''}
+          ${(r.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${r.source ? `<span class="tag">${esc(r.source)}</span>` : ''}
+        </div></button>`;
+    const analysis = d.moodboardAnalysis.replace(/<!--[\s\S]*?-->/g, '').trim();
+    return head('Moodboard', 'Dépose des captures (Pinterest, Insta, X, Dribbble…), colle une image avec ⌘V, ou ajoute un lien. Puis demande à Claude <code>/design-moodboard</code> pour analyser.', `<span class="label">${refs.length} référence${refs.length > 1 ? 's' : ''}</span>`) +
+      `<div class="drop" id="drop">
+        <div><div class="drop-t">Glisse des images ici</div><div class="drop-s">PNG, JPG, WebP, GIF, SVG · ou colle depuis le presse-papiers</div></div>
+        <form id="link-form"><input class="f" name="url" type="url" placeholder="https://dribbble.com/shots/…" style="width:320px" required><button class="btn">Ajouter le lien</button></form>
+        <input type="file" id="file-in" accept="image/*" multiple hidden>
+      </div>` +
+      (analysis ? `<h2 class="sec">Synthèse <small>moodboard/analysis.md</small></h2><article class="panel doc md">${md(analysis)}</article>` : '') +
+      (refs.length ? `<div class="masonry">${refs.map(card).join('')}</div>` : `<div class="empty" style="margin-top:18px">Aucune référence pour l'instant.</div>`);
+  },
+
+  couleurs(d) {
+    const dark = state.theme === 'dark';
+    const base = groupEntries(d.tokens.color, ['color']);
+    const darkKeys = new Set(groupEntries(d.tokens.$themes?.dark?.color, ['color']).map(e => e.key));
+    const bg = cssVar('--color-bg'), surface = cssVar('--color-surface');
+    const sw = e => {
+      const v = cssVar('--' + kebab(e.name)) || e.value;
+      const editKey = dark ? `$themes.dark.${e.key}` : e.key;
+      return `<div class="panel sw"><div class="sw-c" style="background:${esc(v)}"><input type="color" value="${hexOf(v)}" data-token="${esc(editKey)}" title="Modifier"></div>
+        <div class="sw-b"><div class="sw-name">${esc(e.key.replace(/^color\./, ''))}</div>
+        <div class="sw-v"><span>${esc(String(e.value).startsWith('{') ? e.value + ' → ' + hexOf(v) : hexOf(v))}</span>${dark && !darkKeys.has(e.key) ? '<span title="Pas de surcharge sombre">↳ clair</span>' : ''}</div>
+        ${/^color\.(bg|surface|border)/.test(e.key) ? '' : `<div class="sw-v"><span>sur bg ${ratioTag(v, bg, 3)}</span><span>surface ${ratioTag(v, surface, 3)}</span></div>`}
+        ${e.desc ? `<div class="sw-d">${esc(e.desc)}</div>` : ''}</div></div>`;
+    };
+    const pairs = [['fg', 'bg'], ['muted', 'bg'], ['fg', 'surface'], ['muted', 'surface'], ['accent-fg', 'accent'], ['accent', 'bg']]
+      .filter(([a, b]) => cssVar('--color-' + a) && cssVar('--color-' + b));
+    return head('Couleurs', `Palette ${dark ? 'du thème sombre' : 'claire'}. Survole une couleur pour la modifier : <code>tokens.json</code> est mis à jour et tout se régénère.`) +
+      `<div class="swatches">${base.map(sw).join('')}</div>
+      <h2 class="sec">Contrastes clés <small>WCAG AA : 4.5 texte, 3 interface</small></h2>
+      <div class="pairs">${pairs.map(([a, b]) => { const fa = cssVar('--color-' + a), fb = cssVar('--color-' + b);
+        return `<div class="pair" style="background:${esc(fb)};color:${esc(fa)}"><div><div style="font-weight:600;font-size:18px">Aa ${esc(a)}</div><div style="font-size:12px;opacity:.8">sur ${esc(b)}</div></div>${ratioTag(fa, fb)}</div>`; }).join('')}</div>`;
+  },
+
+  typo(d) {
+    const fams = groupEntries(d.tokens.font, ['font']);
+    const sizes = groupEntries(d.tokens.fontSize, ['fontSize']).slice().reverse();
+    return head('Typographie', 'Familles et échelle, rendues avec les tokens du projet.') +
+      `<div class="fam">${fams.map(f => `<div class="pv"><div class="type-meta">${esc(f.key)} · var(--${kebab(f.name)})</div>
+        <div class="fam-big" style="font-family:var(--${kebab(f.name)})">Aa Gg</div>
+        <div style="font-family:var(--${kebab(f.name)})" class="glyphs">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 € % &amp; @ ( ) → ✓</div>
+        <div class="type-meta" style="margin-top:12px">${esc(String(f.value).split(',')[0])}</div></div>`).join('')}</div>
+      <h2 class="sec">Échelle</h2>
+      <div class="pv">${sizes.map(s => { const big = parseFloat(cssVar('--text-' + kebab(s.name.replace(/^fontSize-/, '')))) >= 1.75;
+        return `<div class="type-row"><div class="type-meta">${esc(s.key.replace('fontSize.', ''))}<br>${esc(s.value)}</div>
+        <div style="font-size:var(--text-${kebab(s.name.replace(/^fontSize-/, ''))});font-family:${big ? 'var(--font-display)' : 'var(--font-body)'};line-height:${big ? 'var(--leading-tight, 1.1)' : 'var(--leading-snug, 1.3)'};letter-spacing:${big ? 'var(--tracking-tight, 0)' : '0'};${big ? 'font-weight:600' : ''}">
+        ${big ? 'Factures payées à l\'heure, sans relancer.' : 'Le corps de texte doit rester lisible sur de longues lignes, avec un interlignage confortable et un gris secondaire qui garde du contraste.'}</div></div>`; }).join('')}</div>`;
+  },
+
+  marque(d) {
+    const tiles = f => ['bg', 'surface', 'fg'].map(b => `<div class="logo-tile" style="background:var(--color-${b})"><img src="/design/brand/${esc(f)}?v=${state.stamp}" alt="${esc(f)}"></div>`).join('');
+    return head('Marque', 'Logos et assets de <code>design/brand/</code>, sur les fonds du projet.') +
+      (d.brand.length ? d.brand.map(f => `<h2 class="sec">${esc(f)}</h2><div class="logos">${tiles(f)}</div>`).join('')
+        : `<div class="empty">Dépose ton logo (SVG de préférence) dans <code>design/brand/</code>, ou demande à Claude des propositions avec <code>/design-direction</code>.</div>`);
+  },
+
+  composants(d) {
+    const sp = groupEntries(d.tokens.space, ['space']);
+    const rd = groupEntries(d.tokens.radius, ['radius']);
+    const kit = `
+      <div class="pv"><div class="kit-l">Boutons</div><div class="k-row"><button class="k-btn p">Envoyer la facture</button><button class="k-btn s">Aperçu</button><button class="k-btn g">Annuler</button></div></div>
+      <div class="pv"><div class="kit-l">Champ</div><label class="k-lab">Email du client<input class="k-in" placeholder="camille@atelier-nord.fr"><span class="k-help">La facture part à cette adresse.</span></label></div>
+      <div class="pv"><div class="kit-l">Carte</div><div class="k-card"><div class="k-row" style="justify-content:space-between"><h4>Atelier Nord</h4><span class="k-badge warn">En retard · 12 j</span></div><p>Facture F-2026-041 · Refonte du site vitrine</p><div class="k-row" style="margin-top:14px;justify-content:space-between"><span class="k-mono" style="font-size:var(--text-xl, 22px);font-weight:600">2 400,00 €</span><button class="k-btn s">Relancer</button></div></div></div>
+      <div class="pv"><div class="kit-l">Badges</div><div class="k-row"><span class="k-badge">Brouillon</span><span class="k-badge ok">Payée</span><span class="k-badge warn">En attente</span><span class="k-badge err">Refusée</span></div></div>
+      <div class="pv"><div class="kit-l">Tableau</div><table class="k-table"><thead><tr><th>Client</th><th>Échéance</th><th class="r">Montant</th></tr></thead><tbody>
+        <tr><td>Atelier Nord</td><td>2 déc.</td><td class="r k-mono">2 400,00 €</td></tr><tr><td>Studio Lumen</td><td>14 déc.</td><td class="r k-mono">860,00 €</td></tr><tr><td>Maison Vey</td><td>20 déc.</td><td class="r k-mono">5 120,00 €</td></tr></tbody></table></div>
+      <div class="pv"><div class="kit-l">État vide</div><div class="k-empty"><h4>Aucune facture ce mois-ci</h4><p>Crée ta première facture, elle sera prête à envoyer en 2 minutes.</p><button class="k-btn p">Nouvelle facture</button></div></div>
+      <div class="pv"><div class="kit-l">Notification</div><div class="k-toast">Facture envoyée à Atelier Nord<button>Annuler</button></div></div>
+      <div class="pv"><div class="kit-l">Espacements · rayons</div><div class="k-scale">${sp.map(s => `<div title="${esc(s.key)} = ${esc(s.value)}" style="width:var(--spacing-${kebab(s.name.replace(/^space-/, ''))});height:var(--spacing-${kebab(s.name.replace(/^space-/, ''))})"></div>`).join('')}</div>
+        <div class="k-radius">${rd.map(r => `<div title="${esc(r.key)} = ${esc(r.value)}" style="border-radius:var(--radius-${kebab(r.name.replace(/^radius-/, ''))})"></div>`).join('')}</div></div>`;
+    return head('Composants', 'Le kit de base rendu en live avec tes tokens, puis les composants de référence de <code>design/components/</code>.') +
+      `<div class="kit" data-theme="${state.theme}">${kit}</div>` +
+      `<h2 class="sec">Composants du projet <small>design/components/*.html</small></h2>` +
+      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b><a class="btn sm ghost" href="/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
+        <iframe src="/design/components/${esc(c.file)}?v=${state.stamp}" data-autoheight title="${esc(c.name)}"></iframe></div>`).join('')}</div>`
+        : `<div class="empty">Quand Claude crée un composant réutilisable, il ajoute une démo ici (skill <code>design-apply</code>).</div>`);
+  },
+
+  versions(d) {
+    const avail = d.providers || [];
+    const form = `<form class="panel cmp" id="cmp-form">
+        <textarea class="f" name="task" rows="3" placeholder="Ex : Écran d'accueil du tableau de bord pour un freelance qui ouvre l'app le lundi matin : ses factures en retard, son CA du mois, une action principale « Relancer ». Desktop 1440px." required></textarea>
+        <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap">
+          ${['claude', 'gpt', 'gemini'].map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}" title="${avail.includes(p) ? '' : 'Clé API absente du .env'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('')}
+          <label class="chk"><input type="checkbox" name="judge" checked> Fusion par un juge</label>
+          <label class="chk"><input type="checkbox" name="images" checked> Joindre les images du moodboard</label></div>
+          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Comparer'}</button></div>
+        ${!avail.length ? `<div class="hint">Ajoute <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> et/ou <code>GEMINI_API_KEY</code> dans le <code>.env</code> du projet, puis relance le Studio.</div>` : ''}
+        ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}
+      </form>`;
+    const vs = d.versions;
+    if (!vs.length) return head('Versions', 'La même demande envoyée à Claude, GPT et Gemini, puis fusionnée.') + form + `<div class="empty" style="margin-top:18px">Aucune version. Lance une comparaison ci-dessus, ou depuis Claude Code avec <code>/design-compare</code>.</div>`;
+    const cur = (state.follow ? vs[0] : vs.find(v => v.id === state.version)) || vs[0]; state.version = cur.id;
+    const order = ['fusion', 'claude', 'gpt', 'gemini'];
+    const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
+    const shown = state.focus && keys.includes(state.focus) ? [state.focus] : keys;
+    const card = k => {
+      const file = k + '.html', fb = cur.feedback?.[file] || {}, st = cur.status?.[k] || (cur.files.includes(file) ? 'done' : '');
+      const body = st === 'done' || cur.files.includes(file)
+        ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="/design/versions/${esc(cur.id)}/${esc(file)}?v=${state.stamp}" title="${esc(k)}" loading="lazy"></iframe></div>`
+        : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>` : `<div class="status">Génération en cours…</div>`;
+      return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''}" data-file="${esc(file)}">
+        <div class="vcard-h"><div><b>${esc(LABEL[k] || k)}</b> <span class="m">${esc(cur.models?.[k] || '')}</span></div>
+          <div style="display:flex;gap:4px">${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Retenue</span>' : `<button class="btn sm ghost" data-adopt>Retenir</button>`}
+          <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
+          <a class="btn sm ghost" href="/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
+        ${body}
+        <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
+          <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div></div>`;
+    };
+    return head('Versions', 'La même demande envoyée à Claude, GPT et Gemini, puis fusionnée. Note et commente : Claude lit tes retours dans <code>meta.json</code>.',
+      `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
+      form +
+      `<div class="vlist">${vs.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.files.length} version${v.files.length > 1 ? 's' : ''}${v.adopted ? ' · ✓' : ''}</div></button>`).join('')}</div>` +
+      `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
+      (cur.judge ? `<article class="panel judge md"><div class="doc-meta"><span class="label">Analyse du juge</span><code>judge.md</code></div>${md(cur.judge)}</article>` : '');
+  },
+
+  regles(d) {
+    return head('Règles', 'Lues par Claude avant tout travail d\'interface. Ajoute tes préférences au fil de l\'eau.') +
+      `<article class="panel doc md">${md(d.docs.rules.content)}</article>`;
+  },
+};
+
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const fmtDate = s => { try { return new Date(s).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return s || ''; } };
+
+/* ---------- Rendu ---------- */
+const route = () => (location.hash.slice(1) || 'vision').split('/')[0];
+function render() {
+  const d = state.data; if (!d) return;
+  // Ne pas écraser une saisie en cours : on rafraîchit au blur.
+  const a = document.activeElement;
+  if (a && $('#main').contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'color') { state.pending = true; return; }
+  state.pending = false;
+  const r = ROUTES.some(([k]) => k === route()) ? route() : 'vision';
+  $('#proj-name').textContent = d.config.name || 'getdesign';
+  document.title = `${d.config.name || 'Design'} · Studio`;
+  const counts = { moodboard: (d.moodboard.refs || []).length, composants: d.components.length, versions: d.versions.length };
+  $('#nav').innerHTML = ROUTES.map(([k, l]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</a>`).join('');
+  const y = scrollY;
+  $('#main').innerHTML = pages[r](d);
+  $('#main').dataset.page = r;
+  for (const el of document.querySelectorAll('.pv, .pair, .logo-tile')) { if (state.theme) el.dataset.theme = state.theme; }
+  scrollTo(0, y);
+  sizeFrames();
+}
+
+function sizeFrames() {
+  for (const f of document.querySelectorAll('iframe[data-autoheight]')) {
+    f.onload = () => { try { f.style.height = Math.min(f.contentDocument.documentElement.scrollHeight, 900) + 'px'; if (state.theme) f.contentDocument.documentElement.dataset.theme = state.theme; } catch {} };
+    f.style.height = '200px';
+  }
+  for (const vp of document.querySelectorAll('.viewport')) {
+    const W = vp.dataset.vp === 'mobile' ? 390 : 1440, H = vp.dataset.vp === 'mobile' ? 844 : 900;
+    const fr = vp.querySelector('iframe');
+    const fit = () => { const s = Math.min(1, vp.clientWidth / W); fr.style.width = W + 'px'; fr.style.height = H + 'px'; fr.style.transform = `scale(${s})`; vp.style.height = H * s + 'px'; if (vp.dataset.vp === 'mobile') fr.style.left = Math.max(0, (vp.clientWidth - W * s) / 2) + 'px'; };
+    fit(); new ResizeObserver(fit).observe(vp);
+    fr.addEventListener('load', () => { try { if (state.theme) fr.contentDocument.documentElement.dataset.theme = state.theme; } catch {} });
+  }
+}
+
+async function load() {
+  state.data = await api('/api/design');
+  render();
+}
+
+/* ---------- Interactions ---------- */
+function toast(msg, err) {
+  const t = Object.assign(document.createElement('div'), { className: 'toast' + (err ? ' err' : ''), textContent: msg });
+  $('#toasts').append(t); setTimeout(() => t.remove(), err ? 7000 : 3500);
+}
+
+async function addFiles(files) {
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    const imageData = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
+    const ext = (file.name.match(/\.\w+$/) || ['.' + (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg')])[0];
+    try { await api('/api/refs', { method: 'POST', body: { imageData, imageName: 'x' + ext, title: file.name && file.name !== 'image.png' ? file.name.replace(/\.\w+$/, '') : '' } }); }
+    catch (e) { toast(e.message, true); }
+  }
+  toast(`${files.length} image${files.length > 1 ? 's' : ''} ajoutée${files.length > 1 ? 's' : ''} au moodboard`);
+}
+
+function openRef(id) {
+  const r = (state.data.moodboard.refs || []).find(x => x.id === id); if (!r) return;
+  const bg = document.createElement('div'); bg.className = 'drawer-bg';
+  bg.innerHTML = `<div class="drawer" role="dialog" aria-label="Référence">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Référence</span><button class="btn sm ghost" data-close>Fermer</button></div>
+    ${r.image ? `<img src="/design/moodboard/${esc(r.image)}" alt="">` : ''}
+    ${['title:Titre', 'url:Lien', 'note:Note', 'keep:À garder', 'avoid:À éviter', 'tags:Tags (séparés par des virgules)'].map(s => { const [k, l] = s.split(':');
+      const v = k === 'tags' ? (r.tags || []).join(', ') : r[k] || '';
+      return `<label class="field"><span class="label">${l}</span>${['note', 'keep', 'avoid'].includes(k) ? `<textarea class="f" data-k="${k}">${esc(v)}</textarea>` : `<input class="f" data-k="${k}" value="${esc(v)}">`}</label>`; }).join('')}
+    ${r.url ? `<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir le lien ↗</a>` : ''}
+    <div style="display:flex;justify-content:space-between;margin-top:8px"><button class="btn" data-del style="color:var(--st-hot)">Supprimer</button><button class="btn primary" data-save>Enregistrer</button></div></div>`;
+  const close = () => { bg.remove(); if (state.pending) render(); };
+  bg.addEventListener('click', async e => {
+    if (e.target === bg || e.target.closest('[data-close]')) return close();
+    if (e.target.closest('[data-del]')) { await api(`/api/refs/${id}`, { method: 'DELETE' }); close(); return; }
+    if (e.target.closest('[data-save]')) {
+      const body = {}; for (const f of bg.querySelectorAll('[data-k]')) body[f.dataset.k] = f.dataset.k === 'tags' ? f.value.split(',').map(s => s.trim()).filter(Boolean) : f.value;
+      await api(`/api/refs/${id}`, { method: 'PATCH', body }); close();
+    }
+  });
+  document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', k); } });
+  document.body.append(bg); bg.querySelector('input,textarea')?.focus();
+}
+
+async function feedback(card, patch) {
+  const file = card.dataset.file, cur = state.data.versions.find(v => v.id === state.version);
+  const prev = cur?.feedback?.[file] || {};
+  const body = { file, rating: prev.rating ?? null, comment: card.querySelector('[data-comment]').value, ...patch };
+  const m = await api(`/api/versions/${encodeURIComponent(state.version)}/feedback`, { method: 'POST', body });
+  Object.assign(cur, m);
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target;
+  const tb = t.closest('[data-theme-btn]');
+  if (tb) {
+    state.theme = tb.dataset.themeBtn;
+    for (const b of document.querySelectorAll('[data-theme-btn]')) b.classList.toggle('on', b === tb);
+    return render();
+  }
+  const ref = t.closest('[data-ref]'); if (ref) return openRef(ref.dataset.ref);
+  if (t.closest('#drop') && !t.closest('form')) return $('#file-in').click();
+  const v = t.closest('[data-version]'); if (v) { state.follow = false; state.version = v.dataset.version; state.focus = null; return render(); }
+  const f = t.closest('[data-focus]'); if (f) { state.focus = state.focus ? null : f.dataset.focus; return render(); }
+  const vp = t.closest('[data-vp-btn]'); if (vp) { state.viewport = vp.dataset.vpBtn; return render(); }
+  const card = t.closest('.vcard');
+  if (card && t.closest('[data-rate]')) { await feedback(card, { rating: Number(t.closest('[data-rate]').dataset.rate) }); return render(); }
+  if (card && t.closest('[data-adopt]')) { await feedback(card, { adopt: true }); toast('Version retenue. Demande à Claude de l\'implémenter avec design-apply.'); return; }
+});
+
+document.addEventListener('focusout', e => {
+  const c = e.target.closest?.('.vcard [data-comment]');
+  if (c) feedback(c.closest('.vcard'), {}).catch(err => toast(err.message, true));
+  setTimeout(() => { if (state.pending && !$('#main').contains(document.activeElement)) render(); }, 0);
+});
+
+document.addEventListener('change', async e => {
+  if (e.target.id === 'file-in') return addFiles([...e.target.files]);
+  if (e.target.matches('input[type=color][data-token]')) {
+    await api('/api/token', { method: 'PATCH', body: { key: e.target.dataset.token, value: e.target.value.toUpperCase() } });
+    toast(`${e.target.dataset.token} → ${e.target.value.toUpperCase()}`);
+  }
+});
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  if (e.target.id === 'link-form') {
+    try { await api('/api/refs', { method: 'POST', body: { url: fd.get('url'), title: host(fd.get('url')) } }); toast('Lien ajouté'); }
+    catch (err) { toast(err.message, true); }
+  }
+  if (e.target.id === 'cmp-form') {
+    state.running = true; state.follow = true; state.log = ['Lancement…']; render();
+    try { await api('/api/compare', { method: 'POST', body: { task: fd.get('task'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images') } }); }
+    catch (err) { state.running = false; toast(err.message, true); render(); }
+  }
+});
+
+// Glisser-déposer et coller sur le moodboard
+document.addEventListener('dragover', e => { if (route() === 'moodboard') { e.preventDefault(); $('#drop')?.classList.add('over'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
+document.addEventListener('drop', async e => {
+  if (route() !== 'moodboard') return; e.preventDefault(); $('#drop')?.classList.remove('over');
+  const files = [...e.dataTransfer.files];
+  if (files.length) return addFiles(files);
+  const url = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+  if (/^https?:/.test(url)) { await api('/api/refs', { method: 'POST', body: { url: url.split('\n')[0], title: host(url) } }); toast('Lien ajouté'); }
+});
+document.addEventListener('paste', e => {
+  if (route() !== 'moodboard' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+
+window.addEventListener('hashchange', () => { state.focus = null; render(); scrollTo(0, 0); });
+
+/* ---------- Live ---------- */
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => $('#live').classList.remove('off');
+  es.onerror = () => $('#live').classList.add('off');
+  es.addEventListener('change', async ev => {
+    const { files } = JSON.parse(ev.data);
+    state.stamp = Date.now();
+    if (files.some(f => f.startsWith('build') || f === 'tokens.json')) {
+      const l = $('#project-tokens'); l.href = '/tokens.css?v=' + state.stamp;
+      await new Promise(ok => { l.onload = ok; setTimeout(ok, 400); });
+    }
+    await load();
+  });
+  es.addEventListener('log', ev => {
+    const { msg, level } = JSON.parse(ev.data);
+    state.log.push(msg); const l = $('#log'); if (l) { l.textContent = state.log.join('\n'); l.scrollTop = l.scrollHeight; }
+    if (level === 'error') { state.running = false; toast(msg, true); render(); }
+  });
+  es.addEventListener('compare-done', ev => {
+    const { id } = JSON.parse(ev.data);
+    state.running = false; state.follow = false; state.version = id; state.focus = null; toast('Comparaison terminée'); load();
+  });
+}
+
+load().catch(e => { $('#main').innerHTML = `<div class="empty">Impossible de lire le dossier design : ${esc(e.message)}</div>`; });
+connect();

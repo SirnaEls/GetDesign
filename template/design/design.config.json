@@ -1,0 +1,13 @@
+{
+  "name": "Mon app",
+  "fonts": [
+    { "family": "Geist", "source": "google", "weights": [400, 500, 600, 700] },
+    { "family": "Geist Mono", "source": "google", "weights": [400, 500] }
+  ],
+  "models": {
+    "claude": "claude-opus-5-5",
+    "gpt": "gpt-6.2-astra",
+    "gemini": "gemini-3.1-pro-preview",
+    "judge": "claude"
+  }
+}

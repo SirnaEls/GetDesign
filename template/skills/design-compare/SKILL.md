@@ -6,7 +6,7 @@ description: Fait produire la même proposition d'écran ou de composant par Cla
 # Comparaison multi-modèles
 
 ## Lancer
-1. Formule une demande précise et autonome : écran ou composant, parcours concerné, contenu réel attendu, contraintes (desktop/mobile, état). Exemple : "Écran d'accueil du tableau de bord pour un freelance qui ouvre l'app le lundi matin : ses 3 factures en retard, son CA du mois, une action principale 'Relancer'. Desktop 1440px."
+1. Formule une demande précise et autonome : écran ou composant, parcours concerné, contenu réel attendu, contraintes (desktop/mobile, état), et les références du moodboard à suivre (par leur titre). Décris le contenu et l'intention plutôt qu'un layout figé : si tu dictes tout le layout, les trois modèles rendent le même écran. Exemple : "Écran d'accueil du tableau de bord pour un freelance qui ouvre l'app le lundi matin : ses 3 factures en retard, son CA du mois, une action principale 'Relancer'. Desktop 1440px."
 2. Lance depuis la racine du projet :
    ```bash
    getdesign compare "<demande>"            # Claude + GPT + Gemini + fusion
@@ -28,5 +28,6 @@ description: Fait produire la même proposition d'écran ou de composant par Cla
 Les messages disent quoi faire. Les plus fréquents :
 - **clé absente ou refusée** : la clé manque dans `.env` ou est invalide ; un modèle sans clé est simplement ignoré.
 - **modèle inconnu** : change `models` dans `design/design.config.json` (le message donne des noms valides), puis `getdesign doctor`.
-- **quota épuisé** : crédit à recharger chez le fournisseur ; la comparaison continue avec les autres.
+- **quota épuisé** : crédit à recharger chez le fournisseur ; la comparaison continue avec les autres, et si c'est le juge, un autre modèle fait la fusion. `getdesign doctor --live` vérifie le crédit de chaque modèle avant une série de comparaisons.
+- **statut `interrupted`** : le processus a été arrêté (Ctrl+C, kill) ; relance la comparaison.
 - **réponse coupée** : augmente `generation.maxTokens` ou découpe la demande.

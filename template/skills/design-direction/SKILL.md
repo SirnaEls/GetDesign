@@ -7,8 +7,9 @@ description: Transforme le brief et le moodboard en direction artistique et en t
 
 ## Étapes
 1. Lis `brief.md`, `vision.md`, `moodboard/analysis.md`, `refs.json` et `rules.md`.
-2. Propose **2 ou 3 directions distinctes** (pas des variations), chacune en 4 lignes : nom, parti pris, palette (5 à 7 couleurs hex avec rôle), typo (familles Google Fonts ou système), forme (rayons, ombres, densité). Rattache chaque choix à une référence du moodboard.
-   - Si l'utilisateur veut voir plutôt que lire, lance `/design-compare` avec une demande du type "écran d'accueil selon la direction X".
+2. Propose **2 ou 3 directions distinctes** (pas des variations), chacune en 5 lignes : nom, parti pris, **structure** (layout de l'écran clé, densité, composant signature : grille d'avatars, hero + liste, liste dense…), palette (5 à 7 couleurs hex avec rôle), typo (familles Google Fonts ou système), forme (rayons, ombres). Rattache chaque direction à 1 ou 2 références **nommées** du moodboard dont elle reprend les patterns `keep`.
+   - Deux directions qui ne diffèrent que par la palette ou la police sont **une seule** direction : l'utilisateur le voit tout de suite et se sent ignoré. Fais varier d'abord la structure, ensuite les couleurs.
+   - Si l'utilisateur veut voir plutôt que lire, lance `/design-compare` une fois par direction, l'une après l'autre, avec `--label "Direction X"`. Chaque demande décrit **sa propre** structure et cite ses références du moodboard par leur titre (« liste façon Overcast », « grille d'avatars façon Apple Music ») ; n'impose jamais le même layout à toutes les directions.
 3. Quand une direction est choisie :
    - Mets à jour `design/tokens.json` (garde les noms de tokens existants, l'app en dépend ; ajoute plutôt que renommer). Ajoute le thème sombre sous `$themes.dark` si pertinent.
    - Mets à jour `design.config.json` → `fonts` (familles Google Fonts et graisses).

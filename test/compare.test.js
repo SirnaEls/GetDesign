@@ -1,0 +1,46 @@
+// Comparaison de bout en bout contre de fausses API : trois modèles, un en échec, fusion par un juge de repli.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compare } from '../lib/compare.js';
+import { serve, sse, tempDesign } from './helpers.js';
+
+test('compare : versions écrites, erreur claire pour le modèle cassé, fusion par un autre juge', async () => {
+  const api = await serve((req, e, res) => {
+    if (req.url.startsWith('/v1/messages')) { // Claude : modèle inconnu
+      res.writeHead(404, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'model: claude-nope' } }));
+    }
+    if (req.url.startsWith('/v1/responses')) {
+      const isJudge = JSON.stringify(e.body).includes('Propositions');
+      return sse(res, [
+        { data: { type: 'response.output_text.delta', delta: isJudge ? '## Analyse\nGPT 7/10\n```html\n<!doctype html><p>fusion</p>\n```' : '```html\n<!doctype html><p>gpt</p>\n```\nChoix : sobre.' } },
+        { data: { type: 'response.completed', response: { status: 'completed' } } },
+      ]);
+    }
+    return sse(res, [{ data: { candidates: [{ content: { parts: [{ text: '```html\n<!doctype html><p>gemini</p>\n```' }] }, finishReason: 'STOP' }] } }]);
+  });
+  Object.assign(process.env, { ANTHROPIC_BASE_URL: api.url, OPENAI_BASE_URL: api.url, GEMINI_BASE_URL: api.url, ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'b', GEMINI_API_KEY: 'c' });
+  const dir = tempDesign();
+  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ models: { claude: 'claude-nope', judge: 'claude' }, generation: { effort: 'medium' } }));
+  const logs = [];
+  try {
+    const { dir: vdir, meta } = await compare(dir, 'Écran test', { log: m => logs.push(m) });
+    assert.equal(meta.status.claude, 'error');
+    assert.equal(meta.errorKinds.claude, 'model_not_found');
+    assert.match(meta.errors.claude, /claude-nope/);
+    assert.equal(meta.status.gpt, 'done'); assert.equal(meta.status.gemini, 'done');
+    assert.equal(readFileSync(join(vdir, 'gemini.html'), 'utf8'), '<!doctype html><p>gemini</p>');
+    assert.equal(meta.status.fusion, 'done');
+    assert.match(meta.models.fusion, /gpt/);
+    assert.equal(readFileSync(join(vdir, 'fusion.html'), 'utf8'), '<!doctype html><p>fusion</p>');
+    assert.ok(existsSync(join(vdir, 'judge.md')));
+    assert.ok(logs.some(l => /✖ Claude : modèle « claude-nope »/.test(l)), logs.join('\n'));
+    const gptReq = api.requests.find(r => r.url === '/v1/responses');
+    assert.deepEqual(gptReq.body.reasoning, { effort: 'medium' });
+  } finally {
+    await api.close();
+    for (const k of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'GEMINI_BASE_URL']) delete process.env[k];
+  }
+});

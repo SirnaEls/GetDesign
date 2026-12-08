@@ -17,7 +17,7 @@ Objectif : que n'importe quelle IA qui lit `design/` comprenne le produit, la ci
    - Des produits/marques admirés (même hors du secteur) et pourquoi.
    - Les 2 ou 3 parcours qui comptent le plus.
 4. Rédige ou mets à jour les fichiers. Style : phrases courtes, concrètes, aucun jargon marketing. Chaque parcours liste ses étapes et l'écran correspondant.
-5. Termine en résumant en 5 lignes ce que tu as compris, et propose la suite : `/design-moodboard` pour les références.
+5. Termine en résumant en 5 lignes ce que tu as compris, et propose la suite : `/design-research` pour les références.
 
 ## Règles
 - N'écrase jamais une décision existante sans le dire ; signale les contradictions.

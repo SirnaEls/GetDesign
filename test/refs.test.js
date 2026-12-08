@@ -58,7 +58,7 @@ test('CLI : refs, refs set, refs remove', () => {
   addRef(dir, { id: 'mx1', title: 'Linear', url: 'https://linear.app' });
   let r = cli(app, 'refs');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /mx1 {2}Linear {2}\(notes à remplir\)/);
+  assert.match(r.stdout, /mx1 {2}Linear {2}\(patterns à extraire\)/);
   r = cli(app, 'refs', 'set', 'mx1', '--keep', 'typo serrée', '--avoid', 'violet', '--tags', 'minimal,sombre');
   assert.equal(r.status, 0, r.stderr);
   const ref = JSON.parse(readFileSync(join(dir, 'moodboard', 'refs.json'), 'utf8')).refs[0];

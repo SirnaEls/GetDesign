@@ -1,8 +1,24 @@
 {
   "name": "Mon app",
   "fonts": [
-    { "family": "Geist", "source": "google", "weights": [400, 500, 600, 700] },
-    { "family": "Geist Mono", "source": "google", "weights": [400, 500] }
+    {
+      "family": "Geist",
+      "source": "google",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ]
+    },
+    {
+      "family": "Geist Mono",
+      "source": "google",
+      "weights": [
+        400,
+        500
+      ]
+    }
   ],
   "models": {
     "claude": "claude-opus-5-5",
@@ -12,7 +28,16 @@
   },
   "generation": {
     "effort": "high",
-    "maxTokens": { "claude": 64000, "gpt": 64000, "gemini": 65536 },
+    "maxTokens": {
+      "claude": 64000,
+      "gpt": 64000,
+      "gemini": 65536
+    },
     "timeoutMinutes": 15
+  },
+  "research": {
+    "minPerScreen": 3,
+    "minProducts": 5,
+    "maxMarketing": 0.2
   }
 }

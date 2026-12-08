@@ -80,7 +80,7 @@ test('import d\'une page : image de partage, titre, couleurs rangés dans le moo
   assert.deepEqual(ref.tags, ['landing']);
   assert.equal(readRefs(dir).refs[0].id, ref.id);
   // Le contexte envoyé aux modèles mentionne les couleurs
-  assert.match(buildContext(dir), /Couleurs : #F4F0E8 70 %/);
+  assert.match(buildContext(dir), /Couleurs mesurées : #F4F0E8 70 %/);
   // Doublon
   const again = await importUrl(dir, `${site.url}/page/`, { capture: false });
   assert.equal(again.duplicate, true); assert.equal(readRefs(dir).refs.length, 1);

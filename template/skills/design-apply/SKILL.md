@@ -15,6 +15,8 @@ description: Applique le design system du projet pendant le développement de fe
 - Un besoin non couvert : ajoute le token dans `design/tokens.json` et dis-le, plutôt que de contourner.
 - Implémente tous les états : vide, chargement, erreur, rempli ; hover, focus visible, désactivé.
 - Copy réelle et spécifique, dans le ton défini dans `vision.md`.
+- Images de contenu : pars de `design/assets/` (voir `assets.json` pour le rôle et le crédit de chaque image) plutôt que de dessiner des placeholders.
+- Mouvement : reprends les micro-interactions de la version adoptée (`meta.json` → `readings` → `mouvement`) et les patterns `motion` du moodboard, avec `prefers-reduced-motion`.
 
 ## Après
 - Passe la checklist de `design-review` sur ce que tu viens d'écrire et corrige avant de rendre la main.

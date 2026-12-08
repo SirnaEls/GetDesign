@@ -46,6 +46,7 @@ Résultats dans `design/versions/<date>-<label>/` : `readings.md`, `claude.html`
 ## En cas d'erreur
 - **clé absente ou refusée** : la clé manque dans `.env` ou est invalide ; un modèle sans clé est ignoré.
 - **modèle inconnu** : change `models` dans `design/design.config.json`, puis `getdesign doctor`.
-- **quota épuisé** : crédit à recharger ; la comparaison continue avec les autres.
+- **quota épuisé** : crédit à recharger ; la comparaison continue avec les autres, et si c'est le juge, un autre modèle fait la critique. `getdesign doctor --live` vérifie le crédit de chaque modèle avant une série de comparaisons.
+- **statut `interrupted`** : le processus a été arrêté (Ctrl+C, kill) ; relance la comparaison.
 - **lecture illisible** : le modèle n'a pas rendu de JSON ; relance.
 - **réponse coupée** : augmente `generation.maxTokens` ou découpe la demande.

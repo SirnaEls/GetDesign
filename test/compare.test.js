@@ -171,3 +171,39 @@ test('captures : chaque proposition est rendue au format de la demande, avec tok
   // Haut : l'image de /design/assets (crème).
   assert.deepEqual(at(10, 10), [244, 240, 232]);
 });
+
+test('juge à court de crédit : un autre modèle fait la critique', async () => {
+  const api = await serve((req, e, res) => {
+    const sys = sysOf(e.body);
+    const isJudge = /CHOISIR/.test(sys), isRead = /Étape 1 sur 2/.test(sys);
+    const out = provider => isRead ? reading(provider, provider === 'claude' ? 'liste' : 'grille', [provider]) : isJudge ? '## Propositions\nok' : '```html\n<!doctype html><p>' + provider + '</p>\n```';
+    if (req.url.startsWith('/v1/messages')) {
+      if (isJudge) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } })); }
+      return sse(res, [
+        { data: { type: 'content_block_delta', delta: { type: 'text_delta', text: out('claude') } } },
+        { data: { type: 'message_delta', delta: { stop_reason: 'end_turn' } } },
+      ]);
+    }
+    return sse(res, [
+      { data: { type: 'response.output_text.delta', delta: out('gpt') } },
+      { data: { type: 'response.completed', response: { status: 'completed' } } },
+    ]);
+  });
+  Object.assign(process.env, { ANTHROPIC_BASE_URL: api.url, OPENAI_BASE_URL: api.url, ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'b' });
+  delete process.env.GEMINI_API_KEY;
+  const dir = tempDesign();
+  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ models: { judge: 'claude' } }));
+  const logs = [];
+  try {
+    const { dir: vdir, meta } = await compare(dir, 'Écran juge', { only: ['claude', 'gpt'], label: 'Juge en panne', capture: false, log: m => logs.push(m) });
+    assert.match(vdir, /juge-en-panne$/);
+    assert.equal(meta.status.claude, 'done');
+    assert.equal(meta.status.critique, 'done');
+    assert.match(meta.models.critique, /gpt/);
+    assert.equal(meta.errors?.critique, undefined);
+    assert.ok(logs.some(l => /Le juge passe à GPT/.test(l)), logs.join('\n'));
+  } finally {
+    await api.close();
+    for (const k of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL']) delete process.env[k];
+  }
+});

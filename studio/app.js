@@ -241,7 +241,9 @@ const pages = {
       const file = k + '.html', fb = cur.feedback?.[file] || {}, st = cur.status?.[k] || (cur.files.includes(file) ? 'done' : '');
       const body = st === 'done' || cur.files.includes(file)
         ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="/design/versions/${esc(cur.id)}/${esc(file)}?v=${state.stamp}" title="${esc(k)}" loading="lazy"></iframe></div>`
-        : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>` : `<div class="status">Génération en cours…</div>`;
+        : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>`
+          : st === 'interrupted' ? `<div class="status err">Génération interrompue (processus arrêté). Relance la comparaison.</div>`
+            : `<div class="status">${st === 'reading' ? 'Lecture du contexte…' : 'Génération en cours…'}</div>`;
       const rd = cur.readings?.[k];
       const reading = rd ? `<div class="reading"><b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
       return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''} ${fb.verdict === 'reject' ? 'rejected' : ''} ${fb.verdict === 'keep' ? 'kept' : ''}" data-file="${esc(file)}">

@@ -53,10 +53,11 @@ Réglages dans `design/design.config.json` :
 | Commande | Rôle |
 |---|---|
 | `getdesign init [dossier]` | Installe le framework dans une app |
-| `getdesign studio [--port 4321]` | Lance le Studio (ouvre le navigateur) |
+| `getdesign studio [--port 4321]` | Lance le Studio (ouvre le navigateur). Si le port est pris : réutilise le Studio déjà lancé pour ce dossier, sinon prend le port libre suivant. À lancer dans un terminal à part (il l'occupe tant qu'il tourne) |
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
 | `getdesign compare "<demande>"` | Claude + GPT + Gemini puis fusion (`--only claude,gemini`, `--no-judge`, `--no-images`) |
-| `getdesign doctor` | Vérifie les clés et les modèles configurés, sans rien générer |
+| `getdesign doctor [--live]` | Vérifie les clés et les modèles configurés, sans rien générer. `--live` envoie une demande minuscule à chaque modèle pour détecter un quota ou un crédit épuisé |
+| `getdesign refs` / `refs set <id> --keep … --avoid …` / `refs remove <id>` | Liste, annote ou retire des références du moodboard sans toucher `refs.json` à la main |
 | `getdesign import <url\|fichier>…` | Ajoute des références au moodboard : image, titre, couleurs (`--capture`, `--no-capture`, `--url`, `--note`, `--tags`, `--force`) |
 
 ## Importer des références

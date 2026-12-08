@@ -237,7 +237,9 @@ const pages = {
       const file = k + '.html', fb = cur.feedback?.[file] || {}, st = cur.status?.[k] || (cur.files.includes(file) ? 'done' : '');
       const body = st === 'done' || cur.files.includes(file)
         ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="/design/versions/${esc(cur.id)}/${esc(file)}?v=${state.stamp}" title="${esc(k)}" loading="lazy"></iframe></div>`
-        : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>` : `<div class="status">Génération en cours…</div>`;
+        : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>`
+          : st === 'interrupted' ? `<div class="status err">Génération interrompue (processus arrêté). Relance la comparaison.</div>`
+            : `<div class="status">Génération en cours…</div>`;
       return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''}" data-file="${esc(file)}">
         <div class="vcard-h"><div><b>${esc(LABEL[k] || k)}</b> <span class="m">${esc(cur.models?.[k] || '')}</span></div>
           <div style="display:flex;gap:4px">${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Retenue</span>' : `<button class="btn sm ghost" data-adopt>Retenir</button>`}

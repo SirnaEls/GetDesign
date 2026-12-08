@@ -182,6 +182,18 @@ test('doctor : vérifie le modèle via les endpoints models, sans générer', as
   assert.equal((await checkProvider('gemini', 'gemini-4-neon')).kind, 'missing_key');
 });
 
+test('doctor --live : une clé valide sur un compte sans crédit est détectée', async () => {
+  process.env.GEMINI_API_KEY = 'k';
+  route = (req, e, res) => req.method === 'GET'
+    ? json(res, 200, { name: 'models/gemini-4-neon' })
+    : json(res, 429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.' } });
+  assert.equal((await checkProvider('gemini', 'gemini-4-neon')).ok, true);
+  const live = await checkProvider('gemini', 'gemini-4-neon', { live: true });
+  assert.equal(live.ok, false); assert.equal(live.kind, 'quota');
+  route = (req, e, res) => req.method === 'GET' ? json(res, 200, {}) : sse(res, [{ data: { candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] } }]);
+  assert.equal((await checkProvider('gemini', 'gemini-4-neon', { live: true })).ok, true);
+});
+
 test('parseur SSE : évènements multi-lignes, commentaires, CRLF, morceaux coupés', async () => {
   async function* chunks() { yield 'event: a\r\ndata: {"x"'; yield ':1}\r\n\r\n: commentaire\n'; yield 'data: l1\ndata: l2\n\n'; }
   const out = []; for await (const e of sseEvents(chunks())) out.push(e);

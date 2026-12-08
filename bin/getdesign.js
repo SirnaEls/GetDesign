@@ -23,6 +23,8 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Lance les comparaisons l'une après l'autre (quotas API)
   getdesign doctor                Vérifie les clés API et les modèles configurés
                                   (aucun token consommé)
+      --live                      Envoie aussi une demande minuscule à chaque modèle
+                                  (détecte un quota ou un crédit épuisé, coût : quelques tokens)
   getdesign import <url|fichier>… Ajoute des références au moodboard : image,
                                   titre et couleurs dominantes
       --capture / --no-capture    Forcer ou empêcher la capture d'écran de la page
@@ -43,7 +45,7 @@ Clés API (variables d'environnement ou fichier .env à la racine) :
   ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
 `;
 
-const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help']);
+const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help', 'live']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -62,7 +64,7 @@ const [cmd, ...rest] = process.argv.slice(2);
 const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
 const FLAGS = {
-  init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: [],
+  init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
   compare: ['only', 'judge', 'images', 'label'],
   import: ['capture', 'url', 'note', 'tags', 'force'],
   refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url'], ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url'],
@@ -108,13 +110,14 @@ try {
       const dir = findDesignDir(process.cwd());
       loadEnv(dir);
       const models = { ...DEFAULT_MODELS, ...(readConfig(dir).models || {}) };
-      console.log('Vérification des clés et des modèles (design.config.json → models)…\n');
-      const res = await Promise.all(Object.keys(PROVIDERS).map(p => checkProvider(p, models[p])));
+      console.log(`Vérification des clés et des modèles (design.config.json → models)${args.live ? ', avec une demande minuscule à chacun' : ''}…\n`);
+      const res = await Promise.all(Object.keys(PROVIDERS).map(p => checkProvider(p, models[p], { live: !!args.live })));
       for (const r of res) console.log(`  ${r.ok ? '✓' : r.kind === 'missing_key' ? '–' : '✖'} ${PROVIDERS[r.provider].label.padEnd(7)} ${r.model.padEnd(24)} ${r.ok ? 'OK' : r.message}`);
       const ok = res.filter(r => r.ok).length;
       console.log(`\n${ok} modèle${ok > 1 ? 's' : ''} prêt${ok > 1 ? 's' : ''}. ${ok >= 2 ? 'La comparaison et la fusion sont possibles.' : ok === 1 ? 'Il en faut 2 pour la fusion.' : 'Ajoute au moins une clé dans .env.'}`);
       const judge = models.judge;
       if (!res.find(r => r.provider === judge)?.ok && ok) console.log(`⚠ Le juge (${judge}) n'est pas disponible : un autre modèle fera la fusion.`);
+      if (!args.live && ok) console.log('Clés et modèles valides. Un quota ou un crédit épuisé ne se voit qu\'en générant : getdesign doctor --live (quelques tokens).');
       if (res.some(r => !r.ok && r.kind !== 'missing_key')) process.exitCode = 1;
       break;
     }

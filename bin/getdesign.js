@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
 import { init } from '../lib/init.js';
 import { startServer } from '../lib/server.js';
 import { buildTokens } from '../lib/tokens.js';
-import { compare } from '../lib/compare.js';
+import { compare, fuse } from '../lib/compare.js';
+import { auditResearch, addAsset, removeAsset } from '../lib/research.js';
+import { listAssets } from '../lib/context.js';
 import { findDesignDir, loadEnv, readConfig } from '../lib/context.js';
 import { importUrl, importFile, readRefs, updateRef, removeRef } from '../lib/importer.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS } from '../lib/models.js';
@@ -14,13 +16,30 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
   getdesign init [dossier]        Crée /design + installe les skills Claude Code
   getdesign studio [--port 4321]  Lance le Studio local (rafraîchi en live)
   getdesign tokens                Génère design/build (CSS vars, thème Tailwind v4, JSON)
-  getdesign compare "<demande>"   Envoie la même demande à Claude, GPT et Gemini,
-                                  puis un juge fusionne le meilleur des trois
+  getdesign compare "<demande>"   Claude, GPT et Gemini lisent le même contexte : chacun écrit
+                                  d'abord sa lecture (le 2e et le 3e doivent s'écarter des
+                                  précédentes), puis la rend en HTML. Captures réelles, puis
+                                  critique comparative du juge (sans fusion).
+                                  Décris l'écran et son contenu, pas le design : sinon les
+                                  trois modèles exécutent la même consigne.
       --only claude,gemini        Limiter les modèles
-      --no-judge                  Pas de fusion
+      --no-judge                  Pas de critique
       --no-images                 Ne pas envoyer les images du moodboard
+      --no-diverge                Une seule étape, sans lectures (ancien comportement)
+      --no-capture                Pas de capture PNG des propositions
       --label "Direction B"       Nom du dossier de version (sinon : début de la demande)
                                   Lance les comparaisons l'une après l'autre (quotas API)
+  getdesign fuse [version]        Combine ce que TU as choisi (dernière comparaison par défaut)
+      --keep "structure:gemini,palette:claude,typo:claude"
+                                  Axe par axe ; sans --keep : les propositions marquées
+                                  « Garder » dans le Studio, jamais les « Rejeter »
+      --note "…"                  Consigne en plus
+  getdesign research              Audit du moodboard : écrans du parcours couverts, part de
+                                  pages marketing, apps d'origine, patterns extraits,
+                                  mouvement, images de contenu (code 1 s'il reste un problème)
+  getdesign assets                Images de contenu réelles (photos, pochettes…) dans design/assets
+  getdesign assets add <url|fichier> --role "photo récitateur : Mishary Alafasy" [--name …] [--credit …]
+  getdesign assets remove <id>
   getdesign doctor                Vérifie les clés API et les modèles configurés
                                   (aucun token consommé)
       --live                      Envoie aussi une demande minuscule à chaque modèle
@@ -36,6 +55,13 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
   getdesign refs                  Liste les références du moodboard (id, titre, notes)
   getdesign refs set <id> --keep "…" --avoid "…" [--note "…"] [--tags a,b] [--title "…"]
                                   Remplit les notes d'une référence (début d'id accepté)
+      --kind screen|flow|component|motion|type|color|imagery|brand|marketing
+      --screen "Lecteur"          Écran du parcours que montre la référence
+      --product "Pocket Casts"    App ou site d'origine
+      --verdict keep|avoid        À suivre ou contre-exemple
+      --pattern "…"               Ajoute un pattern extrait (répétable) :
+                                  quoi + mesures → pourquoi ça marche → comment le transposer
+                                  (import accepte aussi --kind, --screen, --product, --verdict)
   getdesign refs remove <id>…     Retire des références (et leurs images)
 
 Le Studio occupe son terminal tant qu'il tourne : lance-le dans un terminal à part,
@@ -45,7 +71,7 @@ Clés API (variables d'environnement ou fichier .env à la racine) :
   ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
 `;
 
-const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help', 'live']);
+const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -53,7 +79,10 @@ function parseArgs(argv) {
     if (a.startsWith('--no-')) args[a.slice(5)] = false;
     else if (a.startsWith('--')) {
       const next = argv[i + 1];
-      if (next && !next.startsWith('--') && !BOOL_FLAGS.has(a.slice(2))) { args[a.slice(2)] = next; i++; }
+      if (next && !next.startsWith('--') && !BOOL_FLAGS.has(a.slice(2))) {
+        if (a === '--pattern') (args.pattern ||= []).push(next); else args[a.slice(2)] = next;
+        i++;
+      }
       else args[a.slice(2)] = true;
     } else args._.push(a);
   }
@@ -65,14 +94,17 @@ const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
 const FLAGS = {
   init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
-  compare: ['only', 'judge', 'images', 'label'],
-  import: ['capture', 'url', 'note', 'tags', 'force'],
-  refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url'], ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url'],
+  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture'],
+  fuse: ['keep', 'note', 'capture'],
+  research: [], assets: ['role', 'name', 'credit', 'url'],
+  import: ['capture', 'url', 'note', 'tags', 'force', 'kind', 'screen', 'product', 'verdict', 'pattern'],
+  refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern'],
+  ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 const unknown = FLAGS[cmd] ? Object.keys(args).filter(k => k !== '_' && k !== 'help' && !FLAGS[cmd].includes(k)) : [];
 if (unknown.length) {
-  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
+  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open', 'diverge'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
   process.exit(1);
 }
 
@@ -99,11 +131,50 @@ try {
       const task = args._.join(' ').trim();
       if (!task) throw new Error('Donne une demande, ex : getdesign compare "Hero de la landing page"');
       const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
+      if (/#[0-9a-f]{6}\b/i.test(task) && /strict|impos|exact/i.test(task)) console.log('⚠ Ta demande impose déjà des couleurs exactes : les trois modèles vont converger. Décris l\'écran et son contenu ; mets les choix de design dans tokens.json ou rules.md.');
       const res = await compare(dir, task, {
         only, judge: args.judge !== false, images: args.images !== false, label: str(args.label),
+        diverge: args.diverge !== false, capture: args.capture !== false,
         log: m => console.log(m),
       });
       console.log(`\nVersions écrites dans ${res.dir}`);
+      break;
+    }
+    case 'fuse': {
+      const dir = findDesignDir(process.cwd());
+      const res = await fuse(dir, args._[0] || 'latest', { keep: str(args.keep) || '', note: str(args.note) || '', capture: args.capture !== false, log: m => console.log(m) });
+      console.log(`\nFusion écrite : ${join(res.dir, res.file)}`);
+      break;
+    }
+    case 'research': {
+      const dir = findDesignDir(process.cwd());
+      if (args._[0] && args._[0] !== 'audit') throw new Error('Usage : getdesign research (ou getdesign research audit)');
+      const a = auditResearch(dir);
+      console.log(`Moodboard : ${a.total} références, ${a.keep} retenues, ${a.products.length} apps d'origine, ${a.assets} image(s) de contenu.`);
+      console.log(`Types : ${Object.entries(a.byKind).map(([k, n]) => `${k === '?' ? 'non typé' : k} ${n}`).join(', ') || '—'}`);
+      if (a.screens.length) console.log(`Écrans : ${a.screens.map(s => `${s.name} ${s.refs}`).join(' · ')}`);
+      if (a.issues.length) console.log('\nÀ corriger :\n' + a.issues.map(x => `  ✖ ${x}`).join('\n'));
+      if (a.tips.length) console.log('\nConseils :\n' + a.tips.map(x => `  • ${x}`).join('\n'));
+      console.log(a.ok ? '\n✓ Recherche suffisante pour générer.' : '\nRecherche encore trop mince : les propositions seront génériques.');
+      if (!a.ok) process.exitCode = 1;
+      break;
+    }
+    case 'assets': {
+      const dir = findDesignDir(process.cwd());
+      const [action, ...items] = args._;
+      if (!action || action === 'list' || action === 'ls') {
+        const list = listAssets(dir);
+        if (!list.length) console.log('Aucune image de contenu. Ajoute-en : getdesign assets add <url|fichier> --role "…"');
+        for (const a of list) console.log(`${a.id}  /design/assets/${a.file}  ${a.role}${a.credit ? `  (© ${a.credit})` : ''}`);
+      } else if (action === 'add') {
+        if (!items.length) throw new Error('Usage : getdesign assets add <url|fichier> --role "photo récitateur : …"');
+        for (const it of items) {
+          const a = await addAsset(dir, it, { role: str(args.role), name: items.length === 1 ? str(args.name) : undefined, credit: str(args.credit), url: str(args.url) });
+          console.log(`✓ /design/assets/${a.file}  ${a.role}`);
+        }
+      } else if (['remove', 'rm'].includes(action)) {
+        for (const it of items) { const a = removeAsset(dir, it); console.log(`✓ retiré : ${a.file}`); }
+      } else throw new Error(`Action inconnue : ${action}. Utilise getdesign assets, assets add ou assets remove.`);
       break;
     }
     case 'doctor': {
@@ -131,9 +202,10 @@ try {
       for (const item of args._) {
         try {
           const isUrl = /^https?:\/\//i.test(item);
+          const research = { kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), patterns: args.pattern };
           const { ref, warnings, duplicate } = isUrl
-            ? await importUrl(dir, item, { capture, note, tags, force: !!args.force })
-            : importFile(dir, item, { url: typeof args.url === 'string' ? args.url : undefined, note, tags });
+            ? await importUrl(dir, item, { capture, note, tags, force: !!args.force, ...research })
+            : importFile(dir, item, { url: typeof args.url === 'string' ? args.url : undefined, note, tags, ...research });
           const colors = (ref.colors || []).map(c => c.hex).join(' ');
           console.log(`${duplicate ? '•' : '✓'} ${ref.title || item}${ref.image ? ` → moodboard/${ref.image}` : ''}${ref.via && !duplicate ? ` (${ref.via})` : ''}${colors ? `\n    ${colors}` : ''}`);
           for (const w of warnings) console.log(`    ⚠ ${w}`);
@@ -154,15 +226,17 @@ try {
         if (!refs.length) { console.log('Moodboard vide. Ajoute des références avec getdesign import <url>.'); break; }
         for (const r of refs) {
           const tag = (r.tags || []).length ? `  [${r.tags.join(', ')}]` : '';
-          const todo = !r.keep && !r.avoid ? '  (notes à remplir)' : '';
-          console.log(`${r.id}  ${r.title || r.url || '(sans titre)'}${tag}${todo}${r.image ? `\n    moodboard/${r.image}` : ''}`);
+          const todo = !(r.patterns || []).length && r.verdict !== 'avoid' ? '  (patterns à extraire)' : '';
+          const info = [r.verdict === 'avoid' ? 'À ÉVITER' : '', r.kind, r.screen && `écran ${r.screen}`, r.product].filter(Boolean).join(' · ');
+          console.log(`${r.id}  ${r.title || r.url || '(sans titre)'}${info ? `  — ${info}` : ''}${tag}${todo}${r.image ? `\n    moodboard/${r.image}` : ''}`);
         }
         console.log(`\n${refs.length} référence${refs.length > 1 ? 's' : ''}.`);
       } else if (action === 'set') {
         if (ids.length !== 1) throw new Error('Usage : getdesign refs set <id> --keep "…" --avoid "…" [--note "…"] [--tags a,b] [--title "…"]');
-        const fields = { keep: str(args.keep), avoid: str(args.avoid), note: str(args.note), title: str(args.title), url: str(args.url) };
+        const fields = { keep: str(args.keep), avoid: str(args.avoid), note: str(args.note), title: str(args.title), url: str(args.url),
+          kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), addPatterns: args.pattern };
         if (typeof args.tags === 'string') fields.tags = args.tags.split(',').map(s => s.trim()).filter(Boolean);
-        if (Object.values(fields).every(v => v === undefined)) throw new Error('Rien à modifier : donne --keep, --avoid, --note, --tags, --title ou --url.');
+        if (Object.values(fields).every(v => v === undefined)) throw new Error('Rien à modifier : donne --keep, --avoid, --pattern, --kind, --screen, --product, --verdict, --note, --tags, --title ou --url.');
         const r = updateRef(dir, ids[0], fields);
         console.log(`✓ ${r.id}  ${r.title || r.url}`);
       } else if (['remove', 'rm', 'delete'].includes(action)) {

@@ -3,9 +3,10 @@
 Un design system de qualité qui vit **dans le repo** de ton app, que l'IA comprend et respecte pendant que tu continues à coder les features.
 
 - **`design/`** : brief, vision, cahier des charges, parcours, moodboard, tokens, règles anti-slop, composants, versions.
-- **6 skills Claude Code** que Claude charge selon le besoin.
+- **7 skills Claude Code** que Claude charge selon le besoin.
 - **Un Studio local** (`getdesign studio`) (`localhost:4321`, sans backend externe) qui se rafraîchit en live quand Claude modifie `design/`.
-- **Comparaison multi-modèles** : la même demande à Claude, GPT et Gemini, puis un juge fusionne le meilleur des trois.
+- **Recherche de références en plusieurs passes** : des écrans d'apps comparables (pas des pages d'accueil), écran par écran du parcours, avec des patterns précis et transposables, du mouvement, de la typo et de vraies images de contenu. `getdesign research` refuse un moodboard trop mince.
+- **Comparaison multi-modèles divergente** : Claude, GPT et Gemini lisent le même contexte et chacun propose une lecture différente (structure, palette, typo), rendue en HTML et capturée. Le juge critique sans fusionner ; tu gardes ou rejettes, puis `getdesign fuse` combine seulement ce que tu as choisi.
 - **Import de références** : un lien Behance, Dribbble, Mobbin, Godly ou de n'importe quel site devient une entrée du moodboard avec image, titre et couleurs dominantes.
 - **L'app consomme les mêmes tokens** : `design/build/tokens.css`, `tailwind.css` (Tailwind v4) ou `tokens.ts`.
 
@@ -55,9 +56,12 @@ Réglages dans `design/design.config.json` :
 | `getdesign init [dossier]` | Installe le framework dans une app |
 | `getdesign studio [--port 4321]` | Lance le Studio (ouvre le navigateur). Si le port est pris : réutilise le Studio déjà lancé pour ce dossier, sinon prend le port libre suivant. À lancer dans un terminal à part (il l'occupe tant qu'il tourne) |
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
-| `getdesign compare "<demande>"` | Claude + GPT + Gemini puis fusion (`--only claude,gemini`, `--no-judge`, `--no-images`) |
+| `getdesign compare "<demande>"` | Lectures divergentes, rendus, captures, critique (`--only claude,gemini`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
+| `getdesign fuse [version] --keep "structure:gemini,palette:claude"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
+| `getdesign research` | Audit du moodboard : écrans couverts, pages marketing, apps d'origine, patterns, mouvement, images de contenu |
+| `getdesign assets` / `assets add <url\|fichier> --role "…"` / `assets remove <id>` | Images de contenu réelles dans `design/assets/` |
 | `getdesign doctor [--live]` | Vérifie les clés et les modèles configurés, sans rien générer. `--live` envoie une demande minuscule à chaque modèle pour détecter un quota ou un crédit épuisé |
-| `getdesign refs` / `refs set <id> --keep … --avoid …` / `refs remove <id>` | Liste, annote ou retire des références du moodboard sans toucher `refs.json` à la main |
+| `getdesign refs` / `refs set <id> --kind screen --screen "Lecteur" --product "Pocket Casts" --verdict keep --pattern "…"` / `refs remove <id>` | Liste, qualifie ou retire des références du moodboard sans toucher `refs.json` à la main |
 | `getdesign import <url\|fichier>…` | Ajoute des références au moodboard : image, titre, couleurs (`--capture`, `--no-capture`, `--url`, `--note`, `--tags`, `--force`) |
 
 ## Importer des références
@@ -78,11 +82,25 @@ Ou l'onglet **Importer** du Studio (plusieurs liens d'un coup, suivi de chaque i
 ## Le flux de travail
 
 1. **Vision** : dans Claude Code, `/design-brief`. Colle ton cahier des charges s'il existe. Claude remplit `brief.md`, `vision.md`, `parcours.md`.
-2. **Moodboard** : importe des liens (`getdesign import` ou onglet Importer) et glisse tes captures (Pinterest, Insta, X…) dans le Studio, puis `/design-moodboard`. Claude regarde chaque image, note ce qu'on garde et ce qu'on évite, et écrit la synthèse. S'il a un navigateur, il cherche aussi sur Godly, Mobbin, Dribbble, Behance, Awwwards.
-3. **Direction** : `/design-direction` propose 2 ou 3 directions distinctes ; tu en choisis une, il écrit les tokens. Tu ajustes les couleurs directement dans le Studio.
-4. **Explorer** : `/design-compare` (ou l'onglet Versions) pour un écran clé. Tu notes, commentes, cliques « Retenir ».
+2. **Recherche** : `/design-research`. Claude fait un plan (concurrents bien faits, apps d'un usage voisin, la question de design de chaque écran), collecte des écrans réels (Mobbin, Screensdesign, Page Flows, App Store, Dribbble), extrait des patterns mesurés, ajoute de vraies images de contenu, et boucle jusqu'à ce que `getdesign research` passe. Tes propres captures (Pinterest, Insta, X) passent par le Studio puis `/design-moodboard`.
+3. **Explorer** : `/design-compare` (ou l'onglet Versions) sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois lectures différentes, rendues et capturées, une critique. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
+4. **Direction** : `/design-direction` reporte la palette et la typo de la version adoptée dans `tokens.json`. Tu ajustes les couleurs directement dans le Studio.
 5. **Développer** : quand tu codes une feature, Claude applique `design-apply` (tokens uniquement, tous les états, réutilisation des composants) puis s'auto-relit avec `design-review`.
 6. **Itérer** : tes préférences durables vont dans `rules.md`. Le Studio reflète tout en direct.
+
+## Pourquoi les trois modèles ne rendent plus la même chose
+
+Sur un premier vrai projet, les trois modèles rendaient presque le même écran. Les causes, et ce qui a changé :
+
+| Cause | Maintenant |
+|---|---|
+| La demande imposait déjà hex, polices, rayons et structure | Le Studio et le skill demandent de décrire l'écran et son contenu ; la CLI prévient si la demande impose des couleurs |
+| Le prompt système citait des marques à imiter et exigeait un respect « strict » | Le contexte est une matière à interpréter ; les règles sont des garde-fous |
+| Tokens jamais choisis, mais imposés | Tokens par défaut détectés : chaque proposition définit sa palette |
+| Moodboard surtout fait de pages d'accueil, résumé en une palette | Écrans d'apps comparables, patterns par référence, envoyés bruts et groupés par écran ; la synthèse n'est « qu'une lecture » |
+| Les images « à éviter » étaient envoyées comme références | Jamais envoyées ; les images de l'écran demandé passent en premier, légendées |
+| Images externes interdites : initiales et visages en SVG | Vraies images de contenu dans `design/assets/` |
+| La fusion faisait la moyenne des trois | Lectures qui s'excluent, critique sans fusion, fusion seulement de tes choix |
 
 ## Utiliser les tokens dans l'app
 
@@ -115,7 +133,9 @@ template/skills/         les skills Claude Code
 ## Limites connues (MVP)
 
 - Pinterest, Instagram et X n'ont pas d'API ouverte : import par capture ou lien.
-- Les appels aux trois API sont testés contre de fausses API locales qui reproduisent leurs formats ; lance `getdesign doctor` puis une première comparaison pour valider avec tes vraies clés.
+- Les appels aux trois API sont testés contre de fausses API locales qui reproduisent leurs formats ; lance `getdesign doctor` puis une première comparaison pour valider avec tes vraies clés. La qualité des lectures divergentes ne se mesure qu'avec de vrais modèles.
+- La recherche de références dépend des outils web de Claude Code ; Mobbin et certaines galeries demandent un compte : fais une capture si besoin.
+- Une comparaison divergente fait 7 à 9 appels (3 lectures, jusqu'à 2 relances, 3 rendus, 1 critique) au lieu de 4 : un peu plus long et plus cher. `--no-diverge` revient à l'ancien mode.
 - Les sites derrière connexion (Mobbin pour certains écrans, par exemple) ne donnent que leur image publique : fais une capture si besoin.
 - Les versions générées sont des maquettes HTML ; c'est `design-apply` qui les traduit dans la stack de l'app.
-- Pas encore de capture automatique d'écrans de l'app pour la revue (prévu : Playwright).
+- Les propositions sont capturées avec le Chrome, Edge ou Chromium installé ; pas encore de capture des écrans de l'app elle-même pour la revue.

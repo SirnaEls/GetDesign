@@ -99,7 +99,9 @@ const pages = {
         ${swatches(r.colors)}
         <div class="ref-b">
           <div class="ref-t">${esc(r.title || host(r.url) || 'Sans titre')}</div>
+          ${r.verdict || r.kind || r.screen || r.product ? `<div class="ref-meta">${r.verdict === 'avoid' ? '<span class="tag avoid">À éviter</span>' : ''}${[r.product, r.screen && `écran ${r.screen}`, r.kind].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
           ${r.note ? `<div class="ref-n">${esc(r.note)}</div>` : ''}
+          ${(r.patterns || []).length ? `<ul class="patterns">${r.patterns.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
           ${r.keep || r.avoid ? `<div class="keepavoid">${r.keep ? `<div class="k"><b>Garder</b> ${esc(r.keep)}</div>` : ''}${r.avoid ? `<div class="a"><b>Éviter</b> ${esc(r.avoid)}</div>` : ''}</div>` : ''}
           ${(r.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${r.source ? `<span class="tag">${esc(r.source)}</span>` : ''}
         </div></button>`;
@@ -110,6 +112,7 @@ const pages = {
         <form id="link-form"><input class="f" name="url" type="url" placeholder="https://dribbble.com/shots/…" style="width:320px" required><button class="btn">Importer le lien</button></form>
         <input type="file" id="file-in" accept="image/*" multiple hidden>
       </div>` +
+      auditPanel(d.audit) +
       (analysis ? `<h2 class="sec">Synthèse <small>moodboard/analysis.md</small></h2><article class="panel doc md">${md(analysis)}</article>` : '') +
       (refs.length ? `<div class="masonry">${refs.map(card).join('')}</div>` : `<div class="empty" style="margin-top:18px">Aucune référence pour l'instant.</div>`);
   },
@@ -218,19 +221,20 @@ const pages = {
   versions(d) {
     const avail = d.providers || [];
     const form = `<form class="panel cmp" id="cmp-form">
-        <textarea class="f" name="task" rows="3" placeholder="Ex : Écran d'accueil du tableau de bord pour un freelance qui ouvre l'app le lundi matin : ses factures en retard, son CA du mois, une action principale « Relancer ». Desktop 1440px." required></textarea>
+        <textarea class="f" name="task" rows="3" placeholder="Décris l'écran et son contenu, pas le design. Ex : Écran d'accueil pour un pratiquant qui ouvre l'app pour lancer vite une sourate : reprise de la dernière écoute, 8 récitateurs, navigation basse. Mobile 390px." required></textarea>
         <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap">
           ${['claude', 'gpt', 'gemini'].map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}" title="${avail.includes(p) ? '' : 'Clé API absente du .env'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('')}
-          <label class="chk"><input type="checkbox" name="judge" checked> Fusion par un juge</label>
+          <label class="chk"><input type="checkbox" name="diverge" checked> Lectures divergentes</label>
+          <label class="chk"><input type="checkbox" name="judge" checked> Critique du juge</label>
           <label class="chk"><input type="checkbox" name="images" checked> Joindre les images du moodboard</label></div>
           <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Comparer'}</button></div>
         ${!avail.length ? `<div class="hint">Ajoute <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> et/ou <code>GEMINI_API_KEY</code> dans le <code>.env</code> du projet, puis relance le Studio.</div>` : ''}
         ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}
       </form>`;
     const vs = d.versions;
-    if (!vs.length) return head('Versions', 'La même demande envoyée à Claude, GPT et Gemini, puis fusionnée.') + form + `<div class="empty" style="margin-top:18px">Aucune version. Lance une comparaison ci-dessus, ou depuis Claude Code avec <code>/design-compare</code>.</div>`;
+    if (!vs.length) return head('Versions', 'Claude, GPT et Gemini lisent le même contexte, chacun à sa façon, puis rendent leur lecture.') + form + `<div class="empty" style="margin-top:18px">Aucune version. Lance une comparaison ci-dessus, ou depuis Claude Code avec <code>/design-compare</code>.</div>`;
     const cur = (state.follow ? vs[0] : vs.find(v => v.id === state.version)) || vs[0]; state.version = cur.id;
-    const order = ['fusion', 'claude', 'gpt', 'gemini'];
+    const order = ['claude', 'gpt', 'gemini', 'fusion'];
     const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
     const shown = state.focus && keys.includes(state.focus) ? [state.focus] : keys;
     const card = k => {
@@ -239,22 +243,32 @@ const pages = {
         ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="/design/versions/${esc(cur.id)}/${esc(file)}?v=${state.stamp}" title="${esc(k)}" loading="lazy"></iframe></div>`
         : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>`
           : st === 'interrupted' ? `<div class="status err">Génération interrompue (processus arrêté). Relance la comparaison.</div>`
-            : `<div class="status">Génération en cours…</div>`;
-      return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''}" data-file="${esc(file)}">
+            : `<div class="status">${st === 'reading' ? 'Lecture du contexte…' : 'Génération en cours…'}</div>`;
+      const rd = cur.readings?.[k];
+      const reading = rd ? `<div class="reading"><b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
+      return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''} ${fb.verdict === 'reject' ? 'rejected' : ''} ${fb.verdict === 'keep' ? 'kept' : ''}" data-file="${esc(file)}">
         <div class="vcard-h"><div><b>${esc(LABEL[k] || k)}</b> <span class="m">${esc(cur.models?.[k] || '')}</span></div>
-          <div style="display:flex;gap:4px">${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Retenue</span>' : `<button class="btn sm ghost" data-adopt>Retenir</button>`}
+          <div style="display:flex;gap:4px">
+          <button class="btn sm ghost ${fb.verdict === 'keep' ? 'on' : ''}" data-verdict="keep" title="À garder pour la fusion">Garder</button>
+          <button class="btn sm ghost ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre">Rejeter</button>
+          ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Adoptée</span>' : `<button class="btn sm ghost" data-adopt title="Version finale à implémenter">Adopter</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
           <a class="btn sm ghost" href="/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
-        ${body}
+        ${reading}${body}
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
           <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div></div>`;
     };
-    return head('Versions', 'La même demande envoyée à Claude, GPT et Gemini, puis fusionnée. Note et commente : Claude lit tes retours dans <code>meta.json</code>.',
+    return head('Versions', 'Chaque modèle rend sa propre lecture du contexte. Garde ou rejette chaque proposition, commente, puis fusionne seulement ce que tu as choisi. Claude lit tes retours dans <code>meta.json</code>.',
       `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
       form +
       `<div class="vlist">${vs.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.files.length} version${v.files.length > 1 ? 's' : ''}${v.adopted ? ' · ✓' : ''}</div></button>`).join('')}</div>` +
       `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
-      (cur.judge ? `<article class="panel judge md"><div class="doc-meta"><span class="label">Analyse du juge</span><code>judge.md</code></div>${md(cur.judge)}</article>` : '');
+      `<form class="panel cmp fuse" id="fuse-form"><div class="cmp-row"><div style="flex:1;display:grid;gap:8px">
+        <span class="label">Fusionner ce que tu as choisi</span>
+        <input class="f" name="keep" placeholder="Axe par axe, ex : structure:gemini, palette:claude, typo:claude (vide : les propositions « Garder »)">
+        <input class="f" name="note" placeholder="Consigne en plus (facultatif)"></div>
+        <button class="btn primary" ${state.running ? 'disabled' : ''}>Fusionner</button></div></form>` +
+      (cur.judge ? `<article class="panel judge md"><div class="doc-meta"><span class="label">Critique du juge</span><code>judge.md</code></div>${md(cur.judge)}</article>` : '');
   },
 
   regles(d) {
@@ -369,6 +383,15 @@ async function addFiles(files) {
   toast(`${files.length} image${files.length > 1 ? 's' : ''} ajoutée${files.length > 1 ? 's' : ''} au moodboard`);
 }
 
+function auditPanel(a) {
+  if (!a || !a.total) return '';
+  return `<div class="panel audit ${a.ok ? 'ok' : ''}"><div class="audit-h"><b>${a.ok ? '✓ Recherche suffisante' : 'Recherche trop mince : les propositions seront génériques'}</b>
+    <span class="label">${a.keep} retenues · ${a.products.length} apps · ${a.assets} image${a.assets > 1 ? 's' : ''} de contenu</span></div>
+    ${a.screens.length ? `<div class="audit-s">${a.screens.map(s => `<span class="tag ${s.refs ? '' : 'avoid'}">${esc(s.name)} · ${s.refs}</span>`).join('')}</div>` : ''}
+    ${a.issues.length ? `<ul>${a.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${!a.ok ? `<div class="hint">Demande à Claude <code>/design-research</code> : il cherche des écrans d'apps comparables et extrait les patterns, jusqu'à ce que <code>getdesign research</code> passe.</div>` : ''}</div>`;
+}
+
 function openRef(id) {
   const r = (state.data.moodboard.refs || []).find(x => x.id === id); if (!r) return;
   const bg = document.createElement('div'); bg.className = 'drawer-bg';
@@ -376,9 +399,13 @@ function openRef(id) {
     <div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Référence</span><button class="btn sm ghost" data-close>Fermer</button></div>
     ${r.image ? `<img src="/design/moodboard/${esc(r.image)}" alt="">` : ''}
     ${swatches(r.colors, true)}${r.description ? `<p class="ref-n">${esc(r.description)}</p>` : ''}
-    ${['title:Titre', 'url:Lien', 'note:Note', 'keep:À garder', 'avoid:À éviter', 'tags:Tags (séparés par des virgules)'].map(s => { const [k, l] = s.split(':');
-      const v = k === 'tags' ? (r.tags || []).join(', ') : r[k] || '';
-      return `<label class="field"><span class="label">${l}</span>${['note', 'keep', 'avoid'].includes(k) ? `<textarea class="f" data-k="${k}">${esc(v)}</textarea>` : `<input class="f" data-k="${k}" value="${esc(v)}">`}</label>`; }).join('')}
+    <div class="field-row">
+      <label class="field"><span class="label">Verdict</span><select class="f" data-k="verdict">${[['', '—'], ['keep', 'À suivre'], ['avoid', 'À éviter']].map(([v, l]) => `<option value="${v}" ${(r.verdict || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span class="label">Type</span><select class="f" data-k="kind">${['', 'screen', 'flow', 'component', 'motion', 'type', 'color', 'imagery', 'brand', 'marketing'].map(v => `<option ${(r.kind || '') === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    </div>
+    ${['title:Titre', 'url:Lien', 'product:App d\'origine', 'screen:Écran du parcours', 'patterns:Patterns (un par ligne : quoi + mesures → pourquoi → comment le transposer)', 'note:Note', 'keep:À garder', 'avoid:À éviter', 'tags:Tags (séparés par des virgules)'].map(s => { const [k, ...rest] = s.split(':'); const l = rest.join(':');
+      const v = k === 'tags' ? (r.tags || []).join(', ') : k === 'patterns' ? (r.patterns || []).join('\n') : r[k] || '';
+      return `<label class="field"><span class="label">${l}</span>${['note', 'keep', 'avoid', 'patterns'].includes(k) ? `<textarea class="f" data-k="${k}">${esc(v)}</textarea>` : `<input class="f" data-k="${k}" value="${esc(v)}">`}</label>`; }).join('')}
     ${r.url ? `<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir le lien ↗</a>` : ''}
     <div style="display:flex;justify-content:space-between;margin-top:8px"><button class="btn" data-del style="color:var(--st-hot)">Supprimer</button><button class="btn primary" data-save>Enregistrer</button></div></div>`;
   const close = () => { bg.remove(); if (state.pending) render(); };
@@ -386,7 +413,7 @@ function openRef(id) {
     if (e.target === bg || e.target.closest('[data-close]')) return close();
     if (e.target.closest('[data-del]')) { await api(`/api/refs/${id}`, { method: 'DELETE' }); close(); return; }
     if (e.target.closest('[data-save]')) {
-      const body = {}; for (const f of bg.querySelectorAll('[data-k]')) body[f.dataset.k] = f.dataset.k === 'tags' ? f.value.split(',').map(s => s.trim()).filter(Boolean) : f.value;
+      const body = {}; for (const f of bg.querySelectorAll('[data-k]')) body[f.dataset.k] = f.dataset.k === 'tags' ? f.value.split(',').map(s => s.trim()).filter(Boolean) : f.dataset.k === 'patterns' ? f.value.split('\n').map(s => s.trim()).filter(Boolean) : f.value;
       await api(`/api/refs/${id}`, { method: 'PATCH', body }); close();
     }
   });
@@ -397,7 +424,7 @@ function openRef(id) {
 async function feedback(card, patch) {
   const file = card.dataset.file, cur = state.data.versions.find(v => v.id === state.version);
   const prev = cur?.feedback?.[file] || {};
-  const body = { file, rating: prev.rating ?? null, comment: card.querySelector('[data-comment]').value, ...patch };
+  const body = { file, rating: prev.rating ?? null, verdict: prev.verdict || '', comment: card.querySelector('[data-comment]').value, ...patch };
   const m = await api(`/api/versions/${encodeURIComponent(state.version)}/feedback`, { method: 'POST', body });
   Object.assign(cur, m);
 }
@@ -419,6 +446,7 @@ document.addEventListener('click', async e => {
   const vp = t.closest('[data-vp-btn]'); if (vp) { state.viewport = vp.dataset.vpBtn; return render(); }
   const card = t.closest('.vcard');
   if (card && t.closest('[data-rate]')) { await feedback(card, { rating: Number(t.closest('[data-rate]').dataset.rate) }); return render(); }
+  if (card && t.closest('[data-verdict]')) { const v = t.closest('[data-verdict]').dataset.verdict; const prev = state.data.versions.find(x => x.id === state.version)?.feedback?.[card.dataset.file]?.verdict; await feedback(card, { verdict: prev === v ? '' : v }); return render(); }
   if (card && t.closest('[data-adopt]')) { await feedback(card, { adopt: true }); toast('Version retenue. Demande à Claude de l\'implémenter avec design-apply.'); return; }
 });
 
@@ -455,9 +483,14 @@ document.addEventListener('submit', async e => {
     e.target.reset();
     importUrls(urls, { capture, tags });
   }
+  if (e.target.id === 'fuse-form') {
+    state.running = true; state.log = ['Fusion…']; render();
+    try { await api('/api/fuse', { method: 'POST', body: { version: state.version, keep: fd.get('keep'), note: fd.get('note') } }); }
+    catch (err) { state.running = false; toast(err.message, true); render(); }
+  }
   if (e.target.id === 'cmp-form') {
     state.running = true; state.follow = true; state.log = ['Lancement…']; render();
-    try { await api('/api/compare', { method: 'POST', body: { task: fd.get('task'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images') } }); }
+    try { await api('/api/compare', { method: 'POST', body: { task: fd.get('task'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images'), diverge: !!fd.get('diverge') } }); }
     catch (err) { state.running = false; toast(err.message, true); render(); }
   }
 });

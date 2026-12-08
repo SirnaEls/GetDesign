@@ -1,4 +1,5 @@
 // Studio getdesign : vanilla JS, aucune dépendance. Lit /api/design, se rafraîchit via /events (SSE).
+import { dominantColors } from '/lib/palette.js';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = async (path, opts = {}) => {
@@ -9,14 +10,18 @@ const api = async (path, opts = {}) => {
 };
 
 const ROUTES = [
-  ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
+  ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['importer', 'Importer'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
   ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['regles', 'Règles'],
 ];
 const LABEL = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', fusion: 'Fusion' };
 const state = {
   data: null, theme: '', stamp: Date.now(), version: null, focus: null, viewport: 'desktop',
-  log: [], running: false, pending: false,
+  log: [], running: false, pending: false, imports: [], colorTried: new Set(),
 };
+
+const CLOSED = /(^|\.)(pinterest\.[a-z.]+|pin\.it|instagram\.com|x\.com|twitter\.com|threads\.(net|com))$/;
+const isClosed = u => CLOSED.test(host(u));
+const swatches = (colors, big) => colors?.length ? `<div class="pal${big ? ' big' : ''}">${colors.map(c => `<span class="cs${c.accent ? ' accent' : ''}" style="background:${esc(c.hex)};flex:${Math.max(Number(c.share) || 0, 6)}" title="${esc(c.hex)}${c.accent ? ' · accent' : ` · ${c.share} %`}" data-hex="${esc(c.hex)}"></span>`).join('')}</div>` : '';
 
 /* ---------- Markdown minimal ---------- */
 function inline(s) {
@@ -91,6 +96,7 @@ const pages = {
     const refs = d.moodboard.refs || [];
     const card = r => `<button class="panel ref" data-ref="${esc(r.id)}">
         ${r.image ? `<img src="/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="${esc(r.title)}" loading="lazy">` : `<div class="linkcard">${esc(r.source || host(r.url) || 'lien')}</div>`}
+        ${swatches(r.colors)}
         <div class="ref-b">
           <div class="ref-t">${esc(r.title || host(r.url) || 'Sans titre')}</div>
           ${r.note ? `<div class="ref-n">${esc(r.note)}</div>` : ''}
@@ -98,14 +104,48 @@ const pages = {
           ${(r.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${r.source ? `<span class="tag">${esc(r.source)}</span>` : ''}
         </div></button>`;
     const analysis = d.moodboardAnalysis.replace(/<!--[\s\S]*?-->/g, '').trim();
-    return head('Moodboard', 'Dépose des captures (Pinterest, Insta, X, Dribbble…), colle une image avec ⌘V, ou ajoute un lien. Puis demande à Claude <code>/design-moodboard</code> pour analyser.', `<span class="label">${refs.length} référence${refs.length > 1 ? 's' : ''}</span>`) +
+    return head('Moodboard', 'Dépose des captures, colle une image avec ⌘V, ou importe un lien (image, titre et couleurs récupérés). Plusieurs liens d\'un coup : onglet <a href="#importer">Importer</a>. Puis demande à Claude <code>/design-moodboard</code> pour analyser.', `<span class="label">${refs.length} référence${refs.length > 1 ? 's' : ''}</span>`) +
       `<div class="drop" id="drop">
         <div><div class="drop-t">Glisse des images ici</div><div class="drop-s">PNG, JPG, WebP, GIF, SVG · ou colle depuis le presse-papiers</div></div>
-        <form id="link-form"><input class="f" name="url" type="url" placeholder="https://dribbble.com/shots/…" style="width:320px" required><button class="btn">Ajouter le lien</button></form>
+        <form id="link-form"><input class="f" name="url" type="url" placeholder="https://dribbble.com/shots/…" style="width:320px" required><button class="btn">Importer le lien</button></form>
         <input type="file" id="file-in" accept="image/*" multiple hidden>
       </div>` +
       (analysis ? `<h2 class="sec">Synthèse <small>moodboard/analysis.md</small></h2><article class="panel doc md">${md(analysis)}</article>` : '') +
       (refs.length ? `<div class="masonry">${refs.map(card).join('')}</div>` : `<div class="empty" style="margin-top:18px">Aucune référence pour l'instant.</div>`);
+  },
+
+  importer(d) {
+    const st = { running: 'Import…', done: 'Importé', dup: 'Déjà présent', error: 'Échec', manual: 'Capture requise' };
+    const row = i => `<div class="panel imp ${i.status}">
+        ${i.ref?.image ? `<img src="/design/moodboard/${esc(i.ref.image)}?v=${state.stamp}" alt="">` : `<div class="imp-ph">${i.status === 'running' ? '…' : esc(host(i.url) || '?')}</div>`}
+        <div class="imp-b">
+          <div class="imp-t">${esc(i.ref?.title || i.url)}</div>
+          <div class="imp-u"><span class="st ${i.status}">${st[i.status]}</span>${i.ref?.via ? ` · ${esc({ capture: 'capture de la page', 'og:image': 'image de partage', image: 'image directe', lien: 'lien seul' }[i.ref.via] || i.ref.via)}` : ''} · <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(host(i.url))}</a></div>
+          ${swatches(i.ref?.colors)}
+          ${i.error ? `<div class="imp-err">${esc(i.error)}</div>` : ''}${(i.warnings || []).map(w => `<div class="imp-warn">${esc(w)}</div>`).join('')}
+          ${i.ref && !i.ref.image ? `<button class="btn sm" data-ref="${esc(i.ref.id)}">Ouvrir la référence</button>` : ''}
+        </div></div>`;
+    return head('Importer des références', 'Colle des liens Behance, Dribbble, Mobbin, Godly ou de n\'importe quel site. getdesign récupère l\'image, le titre et les couleurs dominantes, et range tout dans <code>design/moodboard</code>.') +
+      `<form id="import-form" class="panel imp-form">
+        <textarea class="f" name="urls" rows="4" placeholder="Un lien par ligne&#10;https://dribbble.com/shots/…&#10;https://www.behance.net/gallery/…&#10;https://linear.app" required></textarea>
+        <div class="imp-opts">
+          <label class="field"><span class="label">Image</span><select class="f" name="capture">
+            <option value="auto">Automatique : capture pour un site, image du post pour les galeries</option>
+            <option value="1"${d.canCapture ? '' : ' disabled'}>Toujours une capture d'écran de la page</option>
+            <option value="0">Toujours l'image de partage (og:image)</option></select></label>
+          <label class="field"><span class="label">Tags (optionnel)</span><input class="f" name="tags" placeholder="dashboard, onboarding"></label>
+          <button class="btn primary">Importer</button>
+        </div>
+        ${d.canCapture ? '' : '<div class="hint">Aucun navigateur Chrome, Edge ou Chromium trouvé : les captures d\'écran sont désactivées, l\'image de partage sera utilisée.</div>'}
+      </form>` +
+      (state.imports.length ? `<h2 class="sec">Imports <small>${state.imports.filter(i => i.status === 'done').length}/${state.imports.length}</small></h2><div class="imp-list">${state.imports.map(row).join('')}</div>` : '') +
+      `<h2 class="sec">Pinterest, Instagram, X <small>import manuel</small></h2>
+      <p class="page-sub" style="margin:-4px 0 12px">Leurs API sont fermées : fais une capture (⌘⇧4 sur Mac), colle le lien de l'épingle ou du post ci-dessous (facultatif), puis glisse ou colle la capture.</p>
+      <div class="drop" id="drop">
+        <div><div class="drop-t">Glisse ou colle des captures ici</div><div class="drop-s">PNG, JPG, WebP, GIF, SVG · les couleurs sont calculées automatiquement</div></div>
+        <input class="f" id="manual-url" type="url" value="${esc(state.manualUrl || '')}" placeholder="Lien source (https://pinterest.com/pin/…)" style="width:320px">
+        <input type="file" id="file-in" accept="image/*" multiple hidden>
+      </div>`;
   },
 
   couleurs(d) {
@@ -262,6 +302,27 @@ function sizeFrames() {
 async function load() {
   state.data = await api('/api/design');
   render();
+  fillMissingColors();
+}
+
+/** Importe une liste de liens, l'un après l'autre, avec suivi dans l'onglet Importer. */
+async function importUrls(urls, { capture = 'auto', tags } = {}) {
+  const items = urls.map(url => ({ url, status: 'running' }));
+  state.imports = [...items, ...state.imports].slice(0, 40); render();
+  for (const it of items) {
+    if (isClosed(it.url)) {
+      Object.assign(it, { status: 'manual', warnings: ['API fermée : fais une capture et dépose-la plus bas, elle sera liée à ce lien.'] });
+      state.manualUrl = it.url;
+      render(); continue;
+    }
+    try {
+      const r = await api('/api/import', { method: 'POST', body: { url: it.url, capture, tags } });
+      Object.assign(it, { status: r.duplicate ? 'dup' : 'done', ref: r.ref, warnings: r.warnings });
+    } catch (e) { Object.assign(it, { status: 'error', error: e.message }); }
+    render();
+  }
+  const ok = items.filter(i => i.status === 'done').length;
+  if (route() !== 'importer') toast(ok ? `${ok} référence${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}` : items[0]?.error || 'Import impossible', !ok && items.some(i => i.status === 'error'));
 }
 
 /* ---------- Interactions ---------- */
@@ -270,14 +331,39 @@ function toast(msg, err) {
   $('#toasts').append(t); setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
 
+/** Couleurs dominantes calculées dans le navigateur (tous formats lisibles par le navigateur). */
+async function colorsOf(src) {
+  try {
+    const img = src instanceof Blob ? await createImageBitmap(src) : await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+    const w = img.width, h = img.height, k = Math.min(1, 200 / Math.max(w, h));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) });
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height);
+    return dominantColors(ctx.getImageData(0, 0, c.width, c.height).data);
+  } catch { return null; }
+}
+
+/** Références sans couleurs (JPEG/WebP importés sans outil système) : on complète depuis le Studio. */
+async function fillMissingColors() {
+  for (const r of state.data?.moodboard.refs || []) {
+    if (!r.image || r.colors || /\.svg$/i.test(r.image) || state.colorTried.has(r.id)) continue;
+    state.colorTried.add(r.id);
+    const colors = await colorsOf(`/design/moodboard/${r.image}`);
+    if (colors?.length) await api(`/api/refs/${r.id}`, { method: 'PATCH', body: { colors } }).catch(() => {});
+  }
+}
+
 async function addFiles(files) {
+  const src = route() === 'importer' ? $('#manual-url')?.value.trim() : '';
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue;
     const imageData = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
     const ext = (file.name.match(/\.\w+$/) || ['.' + (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg')])[0];
-    try { await api('/api/refs', { method: 'POST', body: { imageData, imageName: 'x' + ext, title: file.name && file.name !== 'image.png' ? file.name.replace(/\.\w+$/, '') : '' } }); }
+    const colors = file.type === 'image/svg+xml' ? undefined : await colorsOf(file);
+    const title = file.name && file.name !== 'image.png' ? file.name.replace(/\.\w+$/, '') : src ? host(src) : '';
+    try { await api('/api/refs', { method: 'POST', body: { imageData, imageName: 'x' + ext, title, url: src || undefined, colors: colors || undefined } }); }
     catch (e) { toast(e.message, true); }
   }
+  if (src) { state.manualUrl = ''; if ($('#manual-url')) $('#manual-url').value = ''; }
   toast(`${files.length} image${files.length > 1 ? 's' : ''} ajoutée${files.length > 1 ? 's' : ''} au moodboard`);
 }
 
@@ -287,6 +373,7 @@ function openRef(id) {
   bg.innerHTML = `<div class="drawer" role="dialog" aria-label="Référence">
     <div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Référence</span><button class="btn sm ghost" data-close>Fermer</button></div>
     ${r.image ? `<img src="/design/moodboard/${esc(r.image)}" alt="">` : ''}
+    ${swatches(r.colors, true)}${r.description ? `<p class="ref-n">${esc(r.description)}</p>` : ''}
     ${['title:Titre', 'url:Lien', 'note:Note', 'keep:À garder', 'avoid:À éviter', 'tags:Tags (séparés par des virgules)'].map(s => { const [k, l] = s.split(':');
       const v = k === 'tags' ? (r.tags || []).join(', ') : r[k] || '';
       return `<label class="field"><span class="label">${l}</span>${['note', 'keep', 'avoid'].includes(k) ? `<textarea class="f" data-k="${k}">${esc(v)}</textarea>` : `<input class="f" data-k="${k}" value="${esc(v)}">`}</label>`; }).join('')}
@@ -321,8 +408,10 @@ document.addEventListener('click', async e => {
     for (const b of document.querySelectorAll('[data-theme-btn]')) b.classList.toggle('on', b === tb);
     return render();
   }
+  const sw = t.closest('.drawer [data-hex], .imp [data-hex]');
+  if (sw) { navigator.clipboard?.writeText(sw.dataset.hex); return toast(`${sw.dataset.hex} copié`); }
   const ref = t.closest('[data-ref]'); if (ref) return openRef(ref.dataset.ref);
-  if (t.closest('#drop') && !t.closest('form')) return $('#file-in').click();
+  if (t.closest('#drop') && !t.closest('form') && !t.closest('input')) return $('#file-in').click();
   const v = t.closest('[data-version]'); if (v) { state.follow = false; state.version = v.dataset.version; state.focus = null; return render(); }
   const f = t.closest('[data-focus]'); if (f) { state.focus = state.focus ? null : f.dataset.focus; return render(); }
   const vp = t.closest('[data-vp-btn]'); if (vp) { state.viewport = vp.dataset.vpBtn; return render(); }
@@ -337,6 +426,8 @@ document.addEventListener('focusout', e => {
   setTimeout(() => { if (state.pending && !$('#main').contains(document.activeElement)) render(); }, 0);
 });
 
+document.addEventListener('input', e => { if (e.target.id === 'manual-url') state.manualUrl = e.target.value; });
+
 document.addEventListener('change', async e => {
   if (e.target.id === 'file-in') return addFiles([...e.target.files]);
   if (e.target.matches('input[type=color][data-token]')) {
@@ -349,8 +440,18 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const fd = new FormData(e.target);
   if (e.target.id === 'link-form') {
-    try { await api('/api/refs', { method: 'POST', body: { url: fd.get('url'), title: host(fd.get('url')) } }); toast('Lien ajouté'); }
-    catch (err) { toast(err.message, true); }
+    const url = String(fd.get('url')).trim();
+    if (isClosed(url)) { state.manualUrl = url; location.hash = 'importer'; toast('API fermée : colle ou glisse une capture, elle sera liée à ce lien.'); return; }
+    e.target.reset(); toast('Import en cours…');
+    importUrls([url]);
+  }
+  if (e.target.id === 'import-form') {
+    const urls = [...new Set(String(fd.get('urls')).split(/[\s,]+/).map(s => s.trim()).filter(s => /^https?:\/\//i.test(s)))];
+    if (!urls.length) return toast('Aucun lien http(s) reconnu', true);
+    const tags = String(fd.get('tags') || '').split(',').map(s => s.trim()).filter(Boolean);
+    const capture = { auto: 'auto', 1: true, 0: false }[fd.get('capture')];
+    e.target.reset();
+    importUrls(urls, { capture, tags });
   }
   if (e.target.id === 'cmp-form') {
     state.running = true; state.follow = true; state.log = ['Lancement…']; render();
@@ -360,17 +461,21 @@ document.addEventListener('submit', async e => {
 });
 
 // Glisser-déposer et coller sur le moodboard
-document.addEventListener('dragover', e => { if (route() === 'moodboard') { e.preventDefault(); $('#drop')?.classList.add('over'); } });
+const dropRoute = () => ['moodboard', 'importer'].includes(route());
+document.addEventListener('dragover', e => { if (dropRoute()) { e.preventDefault(); $('#drop')?.classList.add('over'); } });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
 document.addEventListener('drop', async e => {
-  if (route() !== 'moodboard') return; e.preventDefault(); $('#drop')?.classList.remove('over');
+  if (!dropRoute()) return; e.preventDefault(); $('#drop')?.classList.remove('over');
   const files = [...e.dataTransfer.files];
   if (files.length) return addFiles(files);
-  const url = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-  if (/^https?:/.test(url)) { await api('/api/refs', { method: 'POST', body: { url: url.split('\n')[0], title: host(url) } }); toast('Lien ajouté'); }
+  const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).split('\n')[0].trim();
+  if (/^https?:/.test(url)) {
+    if (isClosed(url)) { state.manualUrl = url; render(); return toast('Lien noté : dépose maintenant la capture.'); }
+    importUrls([url]);
+  }
 });
 document.addEventListener('paste', e => {
-  if (route() !== 'moodboard' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (!dropRoute() || (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.id !== 'manual-url')) return;
   const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
   if (files.length) { e.preventDefault(); addFiles(files); }
 });

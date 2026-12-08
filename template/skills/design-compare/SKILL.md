@@ -12,7 +12,7 @@ description: Fait produire la même proposition d'écran ou de composant par Cla
    npx getdesign compare "<demande>"            # Claude + GPT + Gemini + fusion
    npx getdesign compare "<demande>" --only claude,gemini
    ```
-   (ou bouton "Comparer" dans l'onglet Versions du Studio). Les clés viennent de `.env` : `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`. Le contexte envoyé = brief, vision, cahier des charges, parcours, règles, moodboard (notes + jusqu'à 6 images) et tokens.
+   (ou bouton "Comparer" dans l'onglet Versions du Studio). Avant la première comparaison, lance `npx getdesign doctor` : il vérifie chaque clé et chaque modèle sans rien générer. Les clés viennent de `.env` : `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`. Le contexte envoyé = brief, vision, cahier des charges, parcours, règles, moodboard (notes + jusqu'à 6 images) et tokens.
 3. Les résultats arrivent dans `design/versions/<date>-<slug>/` : `claude.html`, `gpt.html`, `gemini.html`, `fusion.html`, `judge.md` (analyse et notes du juge), `meta.json`. Le Studio les affiche côte à côte.
 
 ## Itérer
@@ -21,3 +21,10 @@ description: Fait produire la même proposition d'écran ou de composant par Cla
 3. Quand une version est adoptée :
    - Reporte les décisions durables dans `rules.md`, `vision.md` ou `tokens.json`.
    - Implémente-la dans l'app avec `design-apply` (en traduisant le HTML vers les composants et la stack du projet, pas en copiant-collant).
+
+## En cas d'erreur
+Les messages disent quoi faire. Les plus fréquents :
+- **clé absente ou refusée** : la clé manque dans `.env` ou est invalide ; un modèle sans clé est simplement ignoré.
+- **modèle inconnu** : change `models` dans `design/design.config.json` (le message donne des noms valides), puis `getdesign doctor`.
+- **quota épuisé** : crédit à recharger chez le fournisseur ; la comparaison continue avec les autres.
+- **réponse coupée** : augmente `generation.maxTokens` ou découpe la demande.

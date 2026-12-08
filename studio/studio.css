@@ -66,7 +66,7 @@ h2.sec small { font-weight: 400; color: var(--st-ink-3); }
 .btn.sm { padding: 4px 9px; font-size: 12px; }
 .btn.ghost { border-color: transparent; background: none; color: var(--st-ink-2); }
 .btn.ghost:hover { color: var(--st-ink); background: var(--st-sunken); }
-input.f, textarea.f { width: 100%; border: 1px solid var(--st-line-2); background: var(--st-panel); border-radius: 8px; padding: 8px 10px; }
+input.f, textarea.f, select.f { width: 100%; border: 1px solid var(--st-line-2); background: var(--st-panel); border-radius: 8px; padding: 8px 10px; }
 textarea.f { resize: vertical; min-height: 64px; line-height: 1.45; }
 input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 
@@ -226,3 +226,29 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
   main { padding: 24px 18px 64px; }
   .docs, .frames { grid-template-columns: 1fr; }
 }
+
+/* Couleurs extraites des références */
+.pal { display: flex; height: 8px; }
+.pal.big { height: 28px; border-radius: 8px; overflow: hidden; margin: 10px 0; }
+.pal.big .cs, .imp .cs { cursor: copy; }
+.ref .pal { margin: 0; }
+
+/* Onglet Importer */
+.imp-form { padding: 14px; display: grid; gap: 12px; }
+.imp-opts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.imp-list { display: grid; gap: 10px; }
+.imp { display: grid; grid-template-columns: 168px 1fr; overflow: hidden; }
+.imp img, .imp-ph { width: 168px; height: 105px; object-fit: cover; object-position: top; background: var(--st-sunken); display: grid; place-items: center; color: var(--st-ink-3); font-size: 13px; }
+.imp-b { padding: 10px 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.imp-t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-u { font-size: 12px; color: var(--st-ink-3); }
+.imp-u a { color: inherit; }
+.imp .pal { height: 14px; border-radius: 4px; overflow: hidden; max-width: 280px; }
+.st { font-weight: 500; }
+.st.done { color: var(--st-ok); }
+.st.error { color: var(--st-hot); }
+.st.running, .st.manual { color: var(--st-ink-2); }
+.imp-err { font-size: 13px; color: var(--st-hot); }
+.imp-warn { font-size: 12px; color: var(--st-ink-2); }
+.imp.running { opacity: .7; }
+@media (max-width: 900px) { .imp-opts { grid-template-columns: 1fr; } .imp { grid-template-columns: 1fr; } .imp img, .imp-ph { width: 100%; } }

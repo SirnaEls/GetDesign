@@ -11,9 +11,11 @@ description: Fait produire la même proposition d'écran ou de composant par Cla
    ```bash
    getdesign compare "<demande>"            # Claude + GPT + Gemini + fusion
    getdesign compare "<demande>" --only claude,gemini
+   getdesign compare "<demande>" --label "Direction B noir neutre"   # nom du dossier
    ```
+   Une comparaison prend plusieurs minutes : lance-la en arrière-plan et attends sa fin. Pour comparer plusieurs directions, lance-les **l'une après l'autre** avec un `--label` par direction (les quotas API, Gemini surtout, sautent vite en parallèle). Les seules options sont `--only`, `--no-judge`, `--no-images` et `--label` : une option inconnue est refusée.
    (ou bouton "Comparer" dans l'onglet Versions du Studio). Avant la première comparaison, lance `getdesign doctor` : il vérifie chaque clé et chaque modèle sans rien générer. Les clés viennent de `.env` : `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`. Le contexte envoyé = brief, vision, cahier des charges, parcours, règles, moodboard (notes + jusqu'à 6 images) et tokens.
-3. Les résultats arrivent dans `design/versions/<date>-<slug>/` : `claude.html`, `gpt.html`, `gemini.html`, `fusion.html`, `judge.md` (analyse et notes du juge), `meta.json`. Le Studio les affiche côte à côte.
+3. Les résultats arrivent dans `design/versions/<date>-<label ou début de la demande>/` (suffixe `-2`, `-3` si le nom existe déjà) : `claude.html`, `gpt.html`, `gemini.html`, `fusion.html`, `judge.md` (analyse et notes du juge), `meta.json`. Le Studio les affiche côte à côte.
 
 ## Itérer
 1. Lis `judge.md` et le `feedback` de l'utilisateur dans `meta.json` (notes, commentaires, version `adopted`).

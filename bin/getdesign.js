@@ -19,6 +19,8 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
       --only claude,gemini        Limiter les modèles
       --no-judge                  Pas de fusion
       --no-images                 Ne pas envoyer les images du moodboard
+      --label "Direction B"       Nom du dossier de version (sinon : début de la demande)
+                                  Lance les comparaisons l'une après l'autre (quotas API)
   getdesign doctor                Vérifie les clés API et les modèles configurés
                                   (aucun token consommé)
   getdesign import <url|fichier>… Ajoute des références au moodboard : image,
@@ -59,6 +61,18 @@ function parseArgs(argv) {
 const [cmd, ...rest] = process.argv.slice(2);
 const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
+const FLAGS = {
+  init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: [],
+  compare: ['only', 'judge', 'images', 'label'],
+  import: ['capture', 'url', 'note', 'tags', 'force'],
+  refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url'], ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url'],
+};
+// Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
+const unknown = FLAGS[cmd] ? Object.keys(args).filter(k => k !== '_' && k !== 'help' && !FLAGS[cmd].includes(k)) : [];
+if (unknown.length) {
+  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
+  process.exit(1);
+}
 
 try {
   if (args.help || rest.includes('-h')) { console.log(HELP); process.exit(0); }
@@ -84,7 +98,7 @@ try {
       if (!task) throw new Error('Donne une demande, ex : getdesign compare "Hero de la landing page"');
       const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
       const res = await compare(dir, task, {
-        only, judge: args.judge !== false, images: args.images !== false,
+        only, judge: args.judge !== false, images: args.images !== false, label: str(args.label),
         log: m => console.log(m),
       });
       console.log(`\nVersions écrites dans ${res.dir}`);

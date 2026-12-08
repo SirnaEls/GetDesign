@@ -103,3 +103,10 @@ test('Studio : port pris par une autre app → port suivant ; déjà lancé pour
     other.closeAllConnections?.(); await new Promise(ok => other.close(ok));
   }
 });
+
+test('CLI : option inconnue refusée avec la liste des options possibles', () => {
+  const dir = tempDesign();
+  const r = cli(dirname(dir), 'compare', 'Écran', '--lable', 'x');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Option inconnue pour « compare » : --lable\. Options possibles : --only, --no-judge, --no-images, --label/);
+});

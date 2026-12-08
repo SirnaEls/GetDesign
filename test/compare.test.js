@@ -44,3 +44,15 @@ test('compare : versions écrites, erreur claire pour le modèle cassé, fusion 
     for (const k of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'GEMINI_BASE_URL']) delete process.env[k];
   }
 });
+
+test('dossiers de version uniques : même minute et même début de demande ne se marchent plus dessus', async () => {
+  const { createVersionDir } = await import('../lib/compare.js');
+  const dir = tempDesign();
+  const a = createVersionDir(dir, 'Écran d\'accueil (grille de récitateurs) direction A');
+  const b = createVersionDir(dir, 'Écran d\'accueil (grille de récitateurs) direction B');
+  const c = createVersionDir(dir, 'Direction B noir neutre');
+  assert.notEqual(a.id, b.id);
+  assert.match(b.id, /-2$/);
+  assert.match(c.id, /direction-b-noir-neutre$/);
+  assert.ok(existsSync(a.vdir) && existsSync(b.vdir) && existsSync(c.vdir));
+});

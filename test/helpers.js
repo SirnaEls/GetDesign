@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 
 // La bibliothèque partagée vit dans ~/.getdesign : les tests utilisent un dossier temporaire.
 process.env.GETDESIGN_HOME = mkdtempSync(join(tmpdir(), 'getdesign-home-'));
+process.env.GETDESIGN_OFFLINE = '1'; // init ne clone pas les skills publics pendant les tests
 
 /** Lance un serveur local ; handler(req, body, res). Renvoie { url, close, requests }. */
 export async function serve(handler) {

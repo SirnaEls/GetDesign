@@ -10,7 +10,7 @@ const api = async (path, opts = {}) => {
 };
 
 const ROUTES = [
-  ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['importer', 'Importer'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
+  ['projet', 'Projet'], ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['importer', 'Importer'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
   ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['banc', 'Banc d\'essai'], ['gout', 'Goût & familles'], ['regles', 'Règles'],
 ];
 const LABEL = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', fusion: 'Fusion' };
@@ -82,7 +82,63 @@ function groupEntries(tree, path = []) {
 /* ---------- Pages ---------- */
 const head = (title, sub, right = '') => `<div class="page-head"><div><h1 class="page">${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>${right}</div>`;
 
+// Bandeau : d'où viennent les couleurs, la typo et les composants affichés.
+const directionBanner = d => {
+  const p = d.project || {};
+  if (p.tokensDefault) return `<div class="panel banner warn"><b>Valeurs par défaut de getdesign, pas celles de ton app.</b> Dans Versions, adopte une proposition puis « En faire la direction du projet » : sa palette, sa typo et ses polices remplaceront celles-ci.</div>`;
+  if (p.direction) return `<div class="panel banner"><span>Direction du projet : <b>${esc(p.direction.nom || p.direction.file)}</b>${p.direction.familleNom ? ` · ${esc(p.direction.familleNom)}` : ''} · écran ${esc(p.direction.screen)} (${esc(p.direction.version)})</span><button class="btn sm ghost" data-revert>Annuler cette direction</button></div>`;
+  return '';
+};
+
+// Résumé de la décision d'une comparaison : choix final, gardées et rejetées avec leurs raisons.
+function decision(d, cur, keys, fbOf) {
+  const name = k => esc(LABEL[k] || k);
+  const reason = k => fbOf(k).reason || fbOf(k).comment || '';
+  const adoptedKey = cur.adopted?.replace(/\.html$/, '');
+  const dir = d.project?.direction;
+  const isDirection = dir && dir.version === cur.id && dir.file === cur.adopted;
+  const line = (verdict, label) => { const ks = keys.filter(k => fbOf(k).verdict === verdict && k !== adoptedKey); return ks.length ? `<div><span class="label">${label}</span> ${ks.map(k => `<b>${name(k)}</b>${reason(k) ? ` : ${esc(reason(k))}` : ''}`).join(' · ')}</div>` : ''; };
+  return `<div class="panel decision">
+    <div>${adoptedKey ? `<span class="label">Choix final</span> <b>${name(adoptedKey)}</b>${reason(adoptedKey) ? ` : ${esc(reason(adoptedKey))}` : ''}` : '<span class="label">Choix final</span> <span class="m">pas encore : « Choisir » sur la proposition retenue</span>'}</div>
+    ${line('keep', 'Gardées')}${line('reject', 'Rejetées')}
+    ${adoptedKey ? (isDirection ? '<div class="m">✓ C\'est la direction du projet (couleurs, typo, composants).</div>' : `<div><button class="btn sm" data-direction="${esc(cur.adopted)}">En faire la direction du projet</button> <span class="m">sa palette, sa typo et ses polices remplacent les tokens actuels (annulable)</span></div>`) : ''}
+  </div>`;
+}
+
+const STATUS = { 'choisi': ['ok', 'Choisi'], 'en cours': ['wip', 'En cours'], 'à explorer': ['todo', 'À explorer'] };
+
 const pages = {
+  projet(d) {
+    const p = d.project || {};
+    if (p.error) return head('Projet', '') + `<div class="status err">${esc(p.error)}</div>`;
+    const dir = p.direction;
+    const screen = s => {
+      const [cls, label] = STATUS[s.status];
+      const f = s.final;
+      return `<a class="panel pscreen" href="#versions" data-goto-screen="${esc(s.screen)}">
+        ${f?.png ? `<img src="/design/${esc(f.png)}?v=${state.stamp}" alt="" loading="lazy">` : `<div class="pscreen-ph">${s.versions.length ? `${s.versions.length} comparaison${s.versions.length > 1 ? 's' : ''}` : 'rien encore'}</div>`}
+        <div class="pscreen-b"><div class="pscreen-t"><b>${esc(s.screen)}</b><span class="pill ${cls}">${label}</span></div>
+        ${f ? `<div class="m">${esc(LABEL[f.file.replace(/\.html$/, '')] || f.file)}${f.reading?.nom ? ` · « ${esc(f.reading.nom)} »` : ''}${f.reading?.famille ? ` · ${esc(f.reading.famille)}` : ''}</div>${f.reason ? `<div class="pscreen-r">${esc(f.reason)}</div>` : ''}` : ''}</div></a>`;
+    };
+    return head(esc(p.name || 'Projet'), p.vision ? esc(p.vision) : 'Remplis la vision avec <code>/design-brief</code>.') +
+      `<div class="pgrid">
+        <section class="panel pcard"><span class="label">Direction retenue</span>
+          ${dir ? `<div class="pdir"><b>${esc(dir.nom || dir.file)}</b>${dir.familleNom ? ` <span class="tag">${esc(dir.familleNom)}</span>` : ''}<div class="m">${esc(dir.these || '')}</div><div class="m">Depuis l'écran ${esc(dir.screen)} · <a href="#versions" data-version-link="${esc(dir.version)}">voir la version</a></div></div>`
+            : `<div class="m">${p.tokensDefault ? 'Aucune : couleurs et typo sont encore celles par défaut.' : 'Tokens définis à la main (pas depuis une proposition).'}</div>`}
+          <div class="pal big">${(p.palette || []).map(c => `<span class="cs" style="background:${esc(c.hex)};flex:1" title="${esc(c.name)} ${esc(c.hex)}"></span>`).join('')}</div>
+          <div class="pfonts">${Object.entries(p.fonts || {}).map(([k, f]) => `<div><span class="label">${esc(k)}</span><div style="font-family:var(--font-${esc(k)});font-size:22px">${esc(f)}</div></div>`).join('')}</div>
+          <div class="m"><a href="#couleurs">Couleurs</a> · <a href="#typo">Typographie</a> · <a href="#composants">Composants${p.components?.length ? ` (${p.components.length})` : ''}</a></div>
+        </section>
+        <section class="panel pcard"><span class="label">Reste à décider</span>
+          ${(p.todo || []).length ? `<ul class="ptodo">${p.todo.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<div class="m">Rien : chaque écran a son choix final.</div>'}
+        </section>
+      </div>
+      <h2 class="sec">Écrans <small>${(p.screens || []).filter(s => s.status === 'choisi').length}/${(p.screens || []).length} choisis</small></h2>
+      ${(p.screens || []).length ? `<div class="pscreens">${p.screens.map(screen).join('')}</div>` : '<div class="empty">Liste les écrans dans <code>parcours.md</code> (ou <code>design.config.json → screens</code>), puis compare-les un par un.</div>'}
+      <h2 class="sec">Références clés <small>moodboard</small></h2>
+      ${(p.keyRefs || []).length ? `<div class="prefs">${p.keyRefs.map(r => `<button class="panel pref" data-ref="${esc(r.id)}">${r.image ? `<img src="/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="" loading="lazy">` : ''}<div class="pref-b"><b>${esc(r.title || '')}</b><div class="m">${esc([r.product, r.screen].filter(Boolean).join(' · '))}</div><div class="pref-p">${esc(r.pattern)}</div></div></button>`).join('')}</div>` : '<div class="empty">Pas encore de références avec des patterns extraits.</div>'}`;
+  },
+
   vision(d) {
     const order = ['brief', 'vision', 'journeys', 'specs'];
     return head('Vision', 'Ce que l\'IA doit comprendre du produit avant de dessiner quoi que ce soit. Rempli avec <code>/design-brief</code>.') +
@@ -167,7 +223,7 @@ const pages = {
     };
     const pairs = [['fg', 'bg'], ['muted', 'bg'], ['fg', 'surface'], ['muted', 'surface'], ['accent-fg', 'accent'], ['accent', 'bg']]
       .filter(([a, b]) => cssVar('--color-' + a) && cssVar('--color-' + b));
-    return head('Couleurs', `Palette ${dark ? 'du thème sombre' : 'claire'}. Survole une couleur pour la modifier : <code>tokens.json</code> est mis à jour et tout se régénère.`) +
+    return head('Couleurs', `Palette ${dark ? 'du thème sombre' : 'claire'}. Survole une couleur pour la modifier : <code>tokens.json</code> est mis à jour et tout se régénère.`) + directionBanner(d) +
       `<div class="swatches">${base.map(sw).join('')}</div>
       <h2 class="sec">Contrastes clés <small>WCAG AA : 4.5 texte, 3 interface</small></h2>
       <div class="pairs">${pairs.map(([a, b]) => { const fa = cssVar('--color-' + a), fb = cssVar('--color-' + b);
@@ -177,7 +233,8 @@ const pages = {
   typo(d) {
     const fams = groupEntries(d.tokens.font, ['font']);
     const sizes = groupEntries(d.tokens.fontSize, ['fontSize']).slice().reverse();
-    return head('Typographie', 'Familles et échelle, rendues avec les tokens du projet.') +
+    const sample = d.project?.direction?.these || d.project?.vision?.split(/[.!?]/)[0] || 'Un titre qui donne le ton de l\'app.';
+    return head('Typographie', 'Familles et échelle, rendues avec les tokens du projet.') + directionBanner(d) +
       `<div class="fam">${fams.map(f => `<div class="pv"><div class="type-meta">${esc(f.key)} · var(--${kebab(f.name)})</div>
         <div class="fam-big" style="font-family:var(--${kebab(f.name)})">Aa Gg</div>
         <div style="font-family:var(--${kebab(f.name)})" class="glyphs">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 € % &amp; @ ( ) → ✓</div>
@@ -186,7 +243,7 @@ const pages = {
       <div class="pv">${sizes.map(s => { const big = parseFloat(cssVar('--text-' + kebab(s.name.replace(/^fontSize-/, '')))) >= 1.75;
         return `<div class="type-row"><div class="type-meta">${esc(s.key.replace('fontSize.', ''))}<br>${esc(s.value)}</div>
         <div style="font-size:var(--text-${kebab(s.name.replace(/^fontSize-/, ''))});font-family:${big ? 'var(--font-display)' : 'var(--font-body)'};line-height:${big ? 'var(--leading-tight, 1.1)' : 'var(--leading-snug, 1.3)'};letter-spacing:${big ? 'var(--tracking-tight, 0)' : '0'};${big ? 'font-weight:600' : ''}">
-        ${big ? 'Factures payées à l\'heure, sans relancer.' : 'Le corps de texte doit rester lisible sur de longues lignes, avec un interlignage confortable et un gris secondaire qui garde du contraste.'}</div></div>`; }).join('')}</div>`;
+        ${big ? esc(sample) : 'Le corps de texte doit rester lisible sur de longues lignes, avec un interlignage confortable et un gris secondaire qui garde du contraste.'}</div></div>`; }).join('')}</div>`;
   },
 
   marque(d) {
@@ -200,27 +257,32 @@ const pages = {
     const sp = groupEntries(d.tokens.space, ['space']);
     const rd = groupEntries(d.tokens.radius, ['radius']);
     const kit = `
-      <div class="pv"><div class="kit-l">Boutons</div><div class="k-row"><button class="k-btn p">Envoyer la facture</button><button class="k-btn s">Aperçu</button><button class="k-btn g">Annuler</button></div></div>
-      <div class="pv"><div class="kit-l">Champ</div><label class="k-lab">Email du client<input class="k-in" placeholder="camille@atelier-nord.fr"><span class="k-help">La facture part à cette adresse.</span></label></div>
-      <div class="pv"><div class="kit-l">Carte</div><div class="k-card"><div class="k-row" style="justify-content:space-between"><h4>Atelier Nord</h4><span class="k-badge warn">En retard · 12 j</span></div><p>Facture F-2026-041 · Refonte du site vitrine</p><div class="k-row" style="margin-top:14px;justify-content:space-between"><span class="k-mono" style="font-size:var(--text-xl, 22px);font-weight:600">2 400,00 €</span><button class="k-btn s">Relancer</button></div></div></div>
-      <div class="pv"><div class="kit-l">Badges</div><div class="k-row"><span class="k-badge">Brouillon</span><span class="k-badge ok">Payée</span><span class="k-badge warn">En attente</span><span class="k-badge err">Refusée</span></div></div>
-      <div class="pv"><div class="kit-l">Tableau</div><table class="k-table"><thead><tr><th>Client</th><th>Échéance</th><th class="r">Montant</th></tr></thead><tbody>
-        <tr><td>Atelier Nord</td><td>2 déc.</td><td class="r k-mono">2 400,00 €</td></tr><tr><td>Studio Lumen</td><td>14 déc.</td><td class="r k-mono">860,00 €</td></tr><tr><td>Maison Vey</td><td>20 déc.</td><td class="r k-mono">5 120,00 €</td></tr></tbody></table></div>
-      <div class="pv"><div class="kit-l">État vide</div><div class="k-empty"><h4>Aucune facture ce mois-ci</h4><p>Crée ta première facture, elle sera prête à envoyer en 2 minutes.</p><button class="k-btn p">Nouvelle facture</button></div></div>
-      <div class="pv"><div class="kit-l">Notification</div><div class="k-toast">Facture envoyée à Atelier Nord<button>Annuler</button></div></div>
+      <div class="pv"><div class="kit-l">Boutons</div><div class="k-row"><button class="k-btn p">Action principale</button><button class="k-btn s">Secondaire</button><button class="k-btn g">Annuler</button></div></div>
+      <div class="pv"><div class="kit-l">Champ</div><label class="k-lab">Libellé du champ<input class="k-in" placeholder="Texte d'exemple"><span class="k-help">Aide sous le champ.</span></label></div>
+      <div class="pv"><div class="kit-l">Carte</div><div class="k-card"><div class="k-row" style="justify-content:space-between"><h4>Titre de carte</h4><span class="k-badge warn">Statut</span></div><p>Ligne de description secondaire</p><div class="k-row" style="margin-top:14px;justify-content:space-between"><span class="k-mono" style="font-size:var(--text-xl, 22px);font-weight:600">1 234,56</span><button class="k-btn s">Action</button></div></div></div>
+      <div class="pv"><div class="kit-l">Badges</div><div class="k-row"><span class="k-badge">Neutre</span><span class="k-badge ok">Succès</span><span class="k-badge warn">Attention</span><span class="k-badge err">Erreur</span></div></div>
+      <div class="pv"><div class="kit-l">Tableau</div><table class="k-table"><thead><tr><th>Nom</th><th>Date</th><th class="r">Valeur</th></tr></thead><tbody>
+        <tr><td>Élément A</td><td>2 déc.</td><td class="r k-mono">2 400</td></tr><tr><td>Élément B</td><td>14 déc.</td><td class="r k-mono">860</td></tr><tr><td>Élément C</td><td>20 déc.</td><td class="r k-mono">5 120</td></tr></tbody></table></div>
+      <div class="pv"><div class="kit-l">État vide</div><div class="k-empty"><h4>État vide</h4><p>Message qui explique quoi faire ensuite.</p><button class="k-btn p">Action principale</button></div></div>
+      <div class="pv"><div class="kit-l">Notification</div><div class="k-toast">Action effectuée<button>Annuler</button></div></div>
       <div class="pv"><div class="kit-l">Espacements · rayons</div><div class="k-scale">${sp.map(s => `<div title="${esc(s.key)} = ${esc(s.value)}" style="width:var(--spacing-${kebab(s.name.replace(/^space-/, ''))});height:var(--spacing-${kebab(s.name.replace(/^space-/, ''))})"></div>`).join('')}</div>
         <div class="k-radius">${rd.map(r => `<div title="${esc(r.key)} = ${esc(r.value)}" style="border-radius:var(--radius-${kebab(r.name.replace(/^radius-/, ''))})"></div>`).join('')}</div></div>`;
-    return head('Composants', 'Le kit de base rendu en live avec tes tokens, puis les composants de référence de <code>design/components/</code>.') +
-      `<div class="kit" data-theme="${state.theme}">${kit}</div>` +
-      `<h2 class="sec">Composants du projet <small>design/components/*.html</small></h2>` +
-      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b><a class="btn sm ghost" href="/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
+    const dir = d.project?.direction;
+    const app = `<h2 class="sec">Composants de l'app <small>design/components/*.html</small></h2>` +
+      (dir ? `<div class="cmp-row" style="margin-bottom:12px"><span class="m">Tirés de la direction retenue (${esc(dir.nom || dir.file)}) : boutons, cartes, listes… tels qu'ils y sont dessinés.</span><button class="btn sm" data-extract ${state.running ? 'disabled' : ''}>${d.components.length ? 'Ré-extraire' : 'Extraire les composants'}</button></div>` : '') +
+      (state.log.length && state.extracting ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : '') +
+      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b>${c.template ? ' <span class="tag" title="Fichier livré par getdesign init : remplacé à l\'extraction">exemple du template, pas de ton app</span>' : ''}<a class="btn sm ghost" href="/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
         <iframe src="/design/components/${esc(c.file)}?v=${state.stamp}" data-autoheight title="${esc(c.name)}"></iframe></div>`).join('')}</div>`
-        : `<div class="empty">Quand Claude crée un composant réutilisable, il ajoute une démo ici (skill <code>design-apply</code>).</div>`);
+        : `<div class="empty">${dir ? 'Clique « Extraire les composants » pour découper la direction retenue en composants réutilisables.' : 'Adopte une direction dans Versions : ses composants apparaîtront ici.'}</div>`);
+    return head('Composants', 'Les composants de ton app, rendus avec ses tokens, puis un kit générique pour contrôler les tokens.') + directionBanner(d) + app +
+      `<details class="kit-wrap" ${d.components.length ? '' : 'open'}><summary><h2 class="sec" style="display:inline-flex">Kit générique <small>exemples neutres pour contrôler les tokens, pas des composants de l'app</small></h2></summary><div class="kit" data-theme="${state.theme}">${kit}</div></details>`;
   },
 
   versions(d) {
     const avail = d.providers || [];
     const form = `<form class="panel cmp" id="cmp-form">
+        <div class="cmp-row" style="margin-bottom:8px"><label class="field" style="flex:1;margin:0"><span class="label">Écran du parcours</span><input class="f" name="screen" list="screens-dl" value="${esc(state.screen || '')}" placeholder="Ex : Accueil, Lecteur, Recherche…"></label>
+          <datalist id="screens-dl">${(d.screens || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
         <textarea class="f" name="task" rows="3" placeholder="Décris l'écran et son contenu, pas le design. Ex : Écran d'accueil pour un pratiquant qui ouvre l'app pour lancer vite une sourate : reprise de la dernière écoute, 8 récitateurs, navigation basse. Mobile 390px." required></textarea>
         <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap">
           ${['claude', 'gpt', 'gemini'].map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}" title="${avail.includes(p) ? '' : 'Clé API absente du .env'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('')}
@@ -236,7 +298,11 @@ const pages = {
     const cur = (state.follow ? vs[0] : vs.find(v => v.id === state.version)) || vs[0]; state.version = cur.id;
     const order = ['claude', 'gpt', 'gemini', 'fusion'];
     const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
-    const shown = state.focus && keys.includes(state.focus) ? [state.focus] : keys;
+    const fbOf = k => cur.feedback?.[k + '.html'] || {};
+    const visible = state.hideRejected ? keys.filter(k => fbOf(k).verdict !== 'reject') : keys;
+    const shown = state.focus && keys.includes(state.focus) ? [state.focus] : visible;
+    const groups = d.byScreen || [];
+    const curGroup = groups.find(g => g.versions.some(v => v.id === cur.id));
     const card = k => {
       const file = k + '.html', fb = cur.feedback?.[file] || {}, st = cur.status?.[k] || (cur.files.includes(file) ? 'done' : '');
       const body = st === 'done' || cur.files.includes(file)
@@ -259,7 +325,7 @@ const pages = {
           <div style="display:flex;gap:4px">
           <button class="btn sm ghost ${fb.verdict === 'keep' ? 'on' : ''}" data-verdict="keep" title="À garder pour la fusion">Garder</button>
           <button class="btn sm ghost ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre">Rejeter</button>
-          ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Adoptée</span>' : `<button class="btn sm ghost" data-adopt title="Version finale à implémenter">Adopter</button>`}
+          ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Choix final</span>' : `<button class="btn sm ghost" data-adopt title="Choix final pour cet écran">Choisir</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
           <a class="btn sm ghost" href="/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
         ${reading}${critic}${body}
@@ -269,7 +335,10 @@ const pages = {
     return head('Versions', 'Chaque modèle rend sa propre lecture du contexte. Garde ou rejette chaque proposition, commente, puis fusionne seulement ce que tu as choisi. Claude lit tes retours dans <code>meta.json</code>.',
       `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
       form +
-      `<div class="vlist">${vs.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.files.length} version${v.files.length > 1 ? 's' : ''}${v.adopted ? ' · ✓' : ''}</div></button>`).join('')}</div>` +
+      `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ ${esc(LABEL[g.final.file.replace(/\.html$/, '')] || g.final.file)}</span>` : '<span class="pill wip">à choisir</span>'}</div>
+        <div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.proposals.length} prop.${v.adopted ? ` · ✓ ${esc(LABEL[v.adopted.replace(/\.html$/, '')] || v.adopted)}` : ''}${v.kept.length ? ` · ${v.kept.length} gardée${v.kept.length > 1 ? 's' : ''}` : ''}${v.rejected.length ? ` · ${v.rejected.length} rejetée${v.rejected.length > 1 ? 's' : ''}` : ''}</div></button>`).join('')}</div></div>`).join('')}</div>` +
+      decision(d, cur, keys, fbOf) +
+      `<div class="vtools"><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` +
       `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
       `<form class="panel cmp fuse" id="fuse-form"><div class="cmp-row"><div style="flex:1;display:grid;gap:8px">
         <span class="label">Fusionner ce que tu as choisi</span>
@@ -328,14 +397,14 @@ const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } ca
 const fmtDate = s => { try { return new Date(s).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return s || ''; } };
 
 /* ---------- Rendu ---------- */
-const route = () => (location.hash.slice(1) || 'vision').split('/')[0];
+const route = () => (location.hash.slice(1) || 'projet').split('/')[0];
 function render() {
   const d = state.data; if (!d) return;
   // Ne pas écraser une saisie en cours : on rafraîchit au blur.
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'color') { state.pending = true; return; }
   state.pending = false;
-  const r = ROUTES.some(([k]) => k === route()) ? route() : 'vision';
+  const r = ROUTES.some(([k]) => k === route()) ? route() : 'projet';
   $('#proj-name').textContent = d.config.name || 'getdesign';
   document.title = `${d.config.name || 'Design'} · Studio`;
   const counts = { moodboard: (d.moodboard.refs || []).length, composants: d.components.length, versions: d.versions.length, banc: (d.bench?.list || []).length };
@@ -509,7 +578,22 @@ document.addEventListener('click', async e => {
   }
   const lu = t.closest('[data-lib-use]');
   if (lu) { try { const r = await api('/api/library/use', { method: 'POST', body: { family: lu.dataset.libUse } }); toast(`${r.added.length} référence(s) ajoutée(s) au moodboard`); } catch (err) { toast(err.message, true); } return; }
-  if (card && t.closest('[data-adopt]')) { await feedback(card, { adopt: true }); toast('Version retenue. Demande à Claude de l\'implémenter avec design-apply.'); return; }
+  if (card && t.closest('[data-adopt]')) {
+    try {
+      await api('/api/adopt', { method: 'POST', body: { version: state.version, file: card.dataset.file } });
+      if (state.data.project?.tokensDefault) { await api('/api/adopt', { method: 'POST', body: { version: state.version, file: card.dataset.file, direction: true } }); toast('Choix final, et direction du projet : couleurs et typo mises à jour.'); }
+      else toast('Choix final de cet écran.');
+      await load();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const dr = t.closest('[data-direction]');
+  if (dr) { try { const r = await api('/api/adopt', { method: 'POST', body: { version: state.version, file: dr.dataset.direction, direction: true } }); toast(`Direction du projet : ${r.changed.length + r.added.length} token(s) mis à jour`); await load(); } catch (err) { toast(err.message, true); } return; }
+  if (t.closest('[data-revert]')) { try { await api('/api/direction/revert', { method: 'POST' }); toast('Direction annulée : tokens d\'avant restaurés'); await load(); } catch (err) { toast(err.message, true); } return; }
+  if (t.closest('[data-extract]')) { state.running = true; state.extracting = true; state.log = ['Extraction…']; render(); try { await api('/api/components/extract', { method: 'POST', body: {} }); } catch (err) { state.running = false; toast(err.message, true); render(); } return; }
+  const gs = t.closest('[data-goto-screen]');
+  if (gs) { const g = state.data.byScreen?.find(x => x.screen === gs.dataset.gotoScreen); state.screen = gs.dataset.gotoScreen; if (g?.versions.length) { state.follow = false; state.version = (g.final?.version) || g.versions[0].id; } return; }
+  const vl = t.closest('[data-version-link]'); if (vl) { state.follow = false; state.version = vl.dataset.versionLink; return; }
 });
 
 document.addEventListener('focusout', e => {
@@ -523,6 +607,7 @@ document.addEventListener('focusout', e => {
 document.addEventListener('input', e => { if (e.target.id === 'manual-url') state.manualUrl = e.target.value; });
 
 document.addEventListener('change', async e => {
+  if (e.target.matches('[data-hide-rejected]')) { state.hideRejected = e.target.checked; return render(); }
   if (e.target.id === 'file-in') return addFiles([...e.target.files]);
   if (e.target.matches('input[type=color][data-token]')) {
     await api('/api/token', { method: 'PATCH', body: { key: e.target.dataset.token, value: e.target.value.toUpperCase() } });
@@ -560,7 +645,7 @@ document.addEventListener('submit', async e => {
   }
   if (e.target.id === 'cmp-form') {
     state.running = true; state.follow = true; state.log = ['Lancement…']; render();
-    try { await api('/api/compare', { method: 'POST', body: { task: fd.get('task'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images'), diverge: !!fd.get('diverge') } }); }
+    try { await api('/api/compare', { method: 'POST', body: { task: fd.get('task'), screen: fd.get('screen'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images'), diverge: !!fd.get('diverge') } }); }
     catch (err) { state.running = false; toast(err.message, true); render(); }
   }
 });
@@ -606,6 +691,7 @@ function connect() {
     state.log.push(msg); const l = $('#log'); if (l) { l.textContent = state.log.join('\n'); l.scrollTop = l.scrollHeight; }
     if (level === 'error') { state.running = false; toast(msg, true); render(); }
   });
+  es.addEventListener('components-done', () => { state.running = false; state.extracting = false; toast('Composants extraits'); load(); });
   es.addEventListener('bench-done', ev => {
     const { id } = JSON.parse(ev.data);
     state.running = false; state.bench = id; toast('Banc d\'essai prêt : vote à l\'aveugle'); load();

@@ -7,6 +7,7 @@ Le design de ce projet vit dans `design/` et c'est la source de vérité :
 - `assets/` : vraies images de contenu (photos, pochettes…) à utiliser dans les maquettes (`getdesign assets add`).
 - `tokens.json` : couleurs, typo, espacements, rayons, ombres. Généré vers `design/build/` (`tokens.css`, `tailwind.css`, `tokens.ts`) par `getdesign tokens`.
 - `rules.md` : règles du design system et liste anti-slop. Les règles du projet priment.
+- `direction.json` : la proposition qui a donné sa palette, sa typo et ses polices au projet (`getdesign adopt … --direction`, `getdesign direction revert`). `getdesign project` résume la direction, les écrans et leur choix final, et ce qu'il reste à décider.
 - `taste.md` : goût appris sur CE projet (raisons des Garder / Rejeter, par famille de design). Indicatif, jamais une consigne : ne t'en sers pas pour ramener tout le projet vers un seul style.
 - `bench/` : bancs d'essai à l'aveugle (getdesign contre prompt à froid) et score cumulé.
 - Bibliothèque partagée entre projets (`~/.getdesign/library`, `getdesign library`) : familles de design (règles par type : minimal, éditorial, brutaliste…) et références validées.

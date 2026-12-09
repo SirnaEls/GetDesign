@@ -15,7 +15,7 @@ description: Fait proposer un écran ou un composant par Claude, GPT et Gemini, 
 ## Lancer
 ```bash
 getdesign compare "<demande>"                     # Claude + GPT + Gemini, lectures, rendus, captures, critique
-getdesign compare "<demande>" --label "Accueil"   # nom du dossier
+getdesign compare "<demande>" --screen "Accueil"  # écran du parcours : range la comparaison avec celles du même écran
 getdesign compare "<demande>" --only claude,gemini
 ```
 Une comparaison prend plusieurs minutes : lance-la en arrière-plan et attends sa fin. Lance-les l'une après l'autre (quotas API). Options : `--only`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`. Avant la première, `getdesign doctor`.
@@ -41,8 +41,9 @@ Résultats dans `design/versions/<date>-<label>/` : `readings.md`, `claude.html`
    getdesign fuse              # sans --keep : les propositions « Garder », jamais les « Rejeter »
    ```
    Chaque fusion crée un nouveau fichier (`fusion.html`, `fusion-2.html`…), capturé aussi.
-4. Quand une version est **adoptée** :
-   - Reporte sa palette et sa typo (dans `readings`) vers `tokens.json` avec `design-direction`, et les décisions durables dans `rules.md` ou `vision.md`.
+4. Quand l'utilisateur **choisit** une proposition (bouton « Choisir » du Studio, ou `getdesign adopt <version> <fichier>`), c'est le choix final de son écran ; la vue Projet du Studio et `getdesign project` le montrent.
+   - Pour qu'elle devienne la direction de toute l'app (couleurs, typo, polices) : `getdesign adopt <version> <fichier> --direction` (annulable), puis `getdesign components` pour ses composants. Le Studio le fait tout seul pour le premier choix tant que les tokens sont ceux par défaut.
+   - Les décisions durables vont dans `rules.md` ou `vision.md`.
    - Implémente-la dans l'app avec `design-apply` (en traduisant le HTML vers les composants du projet, pas en copiant-collant).
 
 ## Mesurer : le banc d'essai

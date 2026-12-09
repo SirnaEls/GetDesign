@@ -11,6 +11,8 @@ import { importUrl, importFile, readRefs, updateRef, removeRef } from '../lib/im
 import { listFamilies, readLibrary, libraryHome, saveProposal, promoteRef, useInProject, removeFromLibrary, saveFamily, findFamily } from '../lib/library.js';
 import { writeTasteMd, tasteProfile } from '../lib/taste.js';
 import { runBench, listBenches, vote, benchScore } from '../lib/bench.js';
+import { projectSummary, adoptProposal, adoptDirection, revertDirection } from '../lib/project.js';
+import { extractComponents } from '../lib/components.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS } from '../lib/models.js';
 
 const HELP = `
@@ -31,6 +33,7 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
       --no-diverge                Une seule étape, sans lectures (ancien comportement)
       --no-capture                Pas de capture PNG des propositions
       --label "Direction B"       Nom du dossier de version (sinon : début de la demande)
+      --screen "Accueil"          Écran du parcours (range la comparaison avec les autres du même écran)
       --no-critic                 Pas de critique visuelle avant présentation
       --no-explore                Pas de piste d'exploration (toutes les lectures voient le goût)
                                   Lance les comparaisons l'une après l'autre (quotas API)
@@ -39,6 +42,15 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Axe par axe ; sans --keep : les propositions marquées
                                   « Garder » dans le Studio, jamais les « Rejeter »
       --note "…"                  Consigne en plus
+  getdesign project               Vue projet : direction retenue, écrans et leur choix final,
+                                  références clés, ce qu'il reste à décider
+  getdesign adopt <version> <fichier> [--direction]
+                                  Choix final de l'écran ; --direction reporte aussi sa palette,
+                                  sa typo et ses polices dans tokens.json (annulable)
+  getdesign direction revert      Remet les tokens d'avant la dernière direction
+  getdesign components [<version> <fichier>] [--force]
+                                  Extrait les composants de la direction retenue dans
+                                  design/components/ (un appel modèle)
   getdesign taste                 Goût appris sur CE projet (design/taste.md), par famille de design.
                                   Nourri par chaque Garder / Rejeter du Studio et sa raison.
   getdesign library               Familles de design et références validées, partagées entre projets
@@ -94,7 +106,7 @@ Clés API (variables d'environnement ou fichier .env à la racine) :
   ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
 `;
 
-const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
+const BOOL_FLAGS = new Set(['direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -117,7 +129,8 @@ const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
 const FLAGS = {
   init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
-  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore'],
+  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore', 'screen'],
+  project: [], adopt: ['direction', 'screen'], direction: [], components: ['force'],
   taste: [], library: ['family', 'note', 'screen', 'resume', 'kind'], bench: ['version', 'only', 'bare', 'reason', 'capture'],
   fuse: ['keep', 'note', 'capture'],
   research: [], assets: ['role', 'name', 'credit', 'url'],
@@ -157,7 +170,7 @@ try {
       const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
       if (/#[0-9a-f]{6}\b/i.test(task) && /strict|impos|exact/i.test(task)) console.log('⚠ Ta demande impose déjà des couleurs exactes : les trois modèles vont converger. Décris l\'écran et son contenu ; mets les choix de design dans tokens.json ou rules.md.');
       const res = await compare(dir, task, {
-        only, judge: args.judge !== false, images: args.images !== false, label: str(args.label),
+        only, judge: args.judge !== false, images: args.images !== false, label: str(args.label), screen: str(args.screen),
         diverge: args.diverge !== false, capture: args.capture !== false,
         ...(args.critic === false ? { critic: false } : {}), ...(args.explore === false ? { explore: false } : {}),
         log: m => console.log(m),
@@ -169,6 +182,41 @@ try {
       const dir = findDesignDir(process.cwd());
       const res = await fuse(dir, args._[0] || 'latest', { keep: str(args.keep) || '', note: str(args.note) || '', capture: args.capture !== false, log: m => console.log(m) });
       console.log(`\nFusion écrite : ${join(res.dir, res.file)}`);
+      break;
+    }
+    case 'project': {
+      const dir = findDesignDir(process.cwd());
+      const p = projectSummary(dir);
+      console.log(`${p.name}\n${p.vision ? p.vision + '\n' : ''}`);
+      console.log(p.direction ? `Direction : ${p.direction.nom || p.direction.file}${p.direction.familleNom ? ` (${p.direction.familleNom})` : ''} · écran ${p.direction.screen} · ${p.direction.version}` : `Direction : aucune${p.tokensDefault ? ' (tokens par défaut)' : ''}`);
+      console.log(`Polices : ${Object.entries(p.fonts).map(([k, f]) => `${k} ${f}`).join(' · ')}\n\nÉcrans :`);
+      for (const s of p.screens) console.log(`  ${s.status === 'choisi' ? '✓' : s.status === 'en cours' ? '…' : '○'} ${s.screen}${s.final ? ` → ${s.final.file} (${s.final.version})${s.final.reason ? ` : ${s.final.reason}` : ''}` : ` · ${s.status}`}`);
+      if (p.todo.length) console.log(`\nReste à décider :\n${p.todo.map(t => `  - ${t}`).join('\n')}`);
+      break;
+    }
+    case 'adopt': {
+      const dir = findDesignDir(process.cwd());
+      const [v, file] = args._;
+      if (!v || !file) throw new Error('Usage : getdesign adopt <version> <fichier> [--direction]');
+      const { findVersion } = await import('../lib/compare.js');
+      const id = findVersion(dir, v), f = file.endsWith('.html') ? file : `${file}.html`;
+      adoptProposal(dir, id, f, { screen: str(args.screen) });
+      console.log(`✓ Choix final : ${id}/${f}`);
+      if (args.direction) { const d = await adoptDirection(dir, id, f); console.log(`✓ Direction du projet : ${d.changed.length} token(s) modifié(s), ${d.added.length} ajouté(s)${d.fonts.length ? `, polices ${d.fonts.join(', ')}` : ''}. Annuler : getdesign direction revert`); }
+      break;
+    }
+    case 'direction': {
+      const dir = findDesignDir(process.cwd());
+      if (args._[0] !== 'revert') throw new Error('Usage : getdesign direction revert');
+      const d = await revertDirection(dir);
+      console.log(`✓ Tokens d'avant ${d.version}/${d.file} restaurés`);
+      break;
+    }
+    case 'components': {
+      const dir = findDesignDir(process.cwd());
+      const [v, file] = args._;
+      const r = await extractComponents(dir, { version: v, file: file && (file.endsWith('.html') ? file : `${file}.html`), force: !!args.force, log: m => console.log(m) });
+      console.log(r.written.map(n => `  design/components/${n}.html`).join('\n'));
       break;
     }
     case 'taste': {

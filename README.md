@@ -11,6 +11,8 @@ Un design system de qualité qui vit **dans le repo** de ton app, que l'IA compr
 - **Goût appris, sans enfermement** : chaque Garder / Rejeter, avec une phrase de raison, nourrit `design/taste.md` (propre au projet, rangé par famille). Une des trois lectures l'ignore toujours pour explorer une autre famille.
 - **Bibliothèque partagée** (`~/.getdesign/library`) : écrans, patterns et palettes validés, rangés par famille et par écran, réutilisables d'un projet à l'autre.
 - **Critique visuelle avant présentation** : chaque proposition est jugée seule, contre sa propre lecture ; une proposition banale est refaite une fois, sans être rapprochée des autres.
+- **Vue projet** : la page d'accueil du Studio montre la vision, la direction retenue (famille, palette, polices), chaque écran du parcours avec son choix final et sa raison, les références clés et ce qu'il reste à décider. Les versions sont rangées par écran.
+- **Le choix devient l'app** : choisir une proposition et « en faire la direction du projet » reporte sa palette, sa typo et ses polices dans `tokens.json` (annulable) ; `getdesign components` en extrait les composants. Couleurs, Typo et Composants montrent alors les vraies valeurs de l'app.
 - **Banc d'essai à l'aveugle** : getdesign contre un prompt à froid, même modèle, vote sans connaître l'origine, score cumulé.
 - **Import de références** : un lien Behance, Dribbble, Mobbin, Godly ou de n'importe quel site devient une entrée du moodboard avec image, titre et couleurs dominantes.
 - **L'app consomme les mêmes tokens** : `design/build/tokens.css`, `tailwind.css` (Tailwind v4) ou `tokens.ts`.
@@ -63,6 +65,9 @@ Réglages dans `design/design.config.json` :
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
 | `getdesign compare "<demande>"` | Lectures divergentes, rendus, captures, critique (`--only claude,gemini`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
 | `getdesign fuse [version] --keep "structure:gemini,palette:claude"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
+| `getdesign project` | Vue projet dans le terminal |
+| `getdesign adopt <version> <fichier> [--direction]` / `direction revert` | Choix final d'un écran ; `--direction` reporte palette, typo et polices dans les tokens |
+| `getdesign components [<version> <fichier>] [--force]` | Extrait les composants de la direction retenue dans `design/components/` |
 | `getdesign taste` | Goût appris sur ce projet (`design/taste.md`) |
 | `getdesign library` / `library family <nom>` / `library save <version> <fichier>` / `library add <id-ref> --family …` / `library use --family …` | Familles de design et bibliothèque de références partagée |
 | `getdesign bench "<demande>"` / `bench --version <id>` / `bench vote <modèle> a\|b\|=` / `bench score` | Banc d'essai à l'aveugle contre un prompt à froid |
@@ -91,8 +96,8 @@ Ou l'onglet **Importer** du Studio (plusieurs liens d'un coup, suivi de chaque i
 
 1. **Vision** : dans Claude Code, `/design-brief`. Colle ton cahier des charges s'il existe. Claude remplit `brief.md`, `vision.md`, `parcours.md`.
 2. **Recherche** : `/design-research`. Claude fait un plan (concurrents bien faits, apps d'un usage voisin, la question de design de chaque écran), collecte des écrans réels (Mobbin, Screensdesign, Page Flows, App Store, Dribbble), extrait des patterns mesurés, ajoute de vraies images de contenu, et boucle jusqu'à ce que `getdesign research` passe. Tes propres captures (Pinterest, Insta, X) passent par le Studio puis `/design-moodboard`.
-3. **Explorer** : `/design-compare` (ou l'onglet Versions) sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois lectures différentes, rendues et capturées, une critique. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
-4. **Direction** : `/design-direction` reporte la palette et la typo de la version adoptée dans `tokens.json`. Tu ajustes les couleurs directement dans le Studio.
+3. **Explorer** : `/design-compare` (ou l'onglet Versions, avec le champ « Écran du parcours ») sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois lectures différentes, rendues et capturées, une critique. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
+4. **Direction** : « Choisir » puis « En faire la direction du projet » (ou `getdesign adopt … --direction`) reporte la palette, la typo et les polices dans `tokens.json` ; `getdesign components` extrait les composants. `/design-direction` complète (thème sombre, règles). La vue Projet montre où tu en es.
 5. **Développer** : quand tu codes une feature, Claude applique `design-apply` (tokens uniquement, tous les états, réutilisation des composants) puis s'auto-relit avec `design-review`.
 6. **Itérer** : tes préférences durables vont dans `rules.md`. Le Studio reflète tout en direct.
 

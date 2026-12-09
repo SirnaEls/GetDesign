@@ -40,6 +40,7 @@ test('updateRef / removeRef : début d\'id, image supprimée, erreurs claires', 
   assert.equal(readRefs(dir).refs.find(r => r.id === 'abc123').keep, 'grande typo');
   assert.throws(() => findRef(readRefs(dir).refs, 'ab'), /ambigu/);
   assert.throws(() => updateRef(dir, 'zzz', { keep: 'x' }), /introuvable/);
+  assert.throws(() => updateRef(dir, 'abc124', { keep: 'x' }), /Tu voulais dire abc123 \(Un\)/);
   removeRef(dir, 'abc123');
   assert.equal(existsSync(join(dir, 'moodboard', 'images', 'abc123.png')), false);
   assert.deepEqual(readRefs(dir).refs.map(r => r.id), ['abd999']);

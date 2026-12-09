@@ -146,17 +146,47 @@ function refreshEstimate(delay = 300) {
 
 // Résumé de la décision d'une comparaison : choix final, gardées et rejetées avec leurs raisons.
 /** Itérations : la lignée v1 → v2 → v3… et le champ « Ton retour ». */
+/** Lignées d'itérations d'une version : racine → [v2, v3…], dernière passe de chaque racine. */
+function lineages(cur) {
+  const its = cur.iterations || [], key = f => String(f || '').replace(/\.html$/, '');
+  const chains = {}, rootOf = {}, latest = {}, isIter = new Set();
+  for (const i of its) {
+    const k = key(i.file);
+    const r = i.root || rootOf[key(i.from)] || key(i.from);
+    (chains[r] ||= []).push(i); rootOf[k] = r; isIter.add(k);
+  }
+  for (const [r, list] of Object.entries(chains)) { rootOf[r] = r; latest[r] = key(list.at(-1).file); }
+  return { chains, rootOf, latest, isIter };
+}
+/** Ce qu'une passe a changé, en une ligne. */
+const oneLine = it => {
+  const src = String(it.changes || it.feedback || '').replace(/[#*`>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const first = src.split(/(?<=[.!?])\s/)[0] || src;
+  return first.length > 120 ? first.slice(0, 117) + '…' : first;
+};
+/** Bloc « Version actuelle · historique » d'une carte qui fait partie d'une lignée. */
+function lineageBlock(cur, k, lin) {
+  const root = lin.rootOf[k]; if (!root || !lin.chains[root]) return '';
+  const chain = lin.chains[root], last = lin.latest[root], isLast = k === last;
+  const n = it => it.n || Number(String(it.file).match(/v(\d+)/)?.[1]) || '?';
+  const score = kk => { const c = cur.critic?.[kk]; return c ? ` <span class="m">· banalité ${c.banal}/10${c.premium !== undefined ? `, premium ${c.premium}/10` : ''}</span>` : ''; };
+  const row = (kk, label, text) => `<li class="${kk === k ? 'on' : ''}${kk === last ? ' last' : ''}"><button class="lin-v" data-focus-to="${esc(kk)}">${esc(label)}</button><span>${esc(text)}${kk === last ? ' <b class="lin-cur">actuelle</b>' : ''}${score(kk)}</span></li>`;
+  const rows = [row(root, 'v1', `Direction d'origine${cur.readings?.[root]?.nom ? ` « ${cur.readings[root].nom} »` : ''}`), ...chain.map(it => row(it.file.replace(/\.html$/, ''), `v${n(it)}`, oneLine(it)))];
+  const lastN = n(chain.at(-1));
+  return `<div class="lineage ${isLast ? '' : 'old'}">
+    ${isLast ? `<div class="lin-h"><b>Version actuelle : v${lastN}</b> <span class="m">C'est celle à juger : v1 à v${lastN - 1} sont les passes précédentes de la même direction, chacune corrige la d'avant.</span></div>`
+      : `<div class="lin-h"><b>Tu regardes une ancienne passe.</b> <button class="btn sm" data-focus-to="${esc(last)}">Revenir à v${lastN} (actuelle)</button></div>`}
+    <details ${isLast ? '' : 'open'}><summary class="m">Historique des ${chain.length + 1} passes</summary><ol class="lin-list">${rows.reverse().join('')}</ol></details></div>`;
+}
+
 function iterations(d, cur, keys, fbOf) {
   const its = cur.iterations || [];
   const kept = keys.filter(k => fbOf(k).verdict === 'keep');
   const base = its.length ? its.at(-1).file : cur.adopted || (kept[0] ? kept[0] + '.html' : '');
   if (!base) return '';
-  const root = its[0]?.from || base;
   const next = Math.max(1, ...its.map(i => i.n || 1)) + 1;
-  const chip = (file, label, sub) => `<button class="panel vchip ${state.focus === file.replace(/\.html$/, '') ? 'on' : ''}" data-focus="${esc(file.replace(/\.html$/, ''))}"><div class="vchip-t">${esc(label)}</div>${sub ? `<div class="vchip-d">${esc(sub)}</div>` : ''}</button>`;
   return `<div class="panel iter">
-    <div class="iter-h"><span class="label">Itérations</span><span class="m">On affine la direction choisie : chaque retour donne une version de plus, qui garde tout le reste.</span></div>
-    <div class="iter-line">${chip(root, `v1 · ${labelOf(root.replace(/\.html$/, ''), cur)}`, 'direction choisie')}${its.map(i => `<span class="iter-arrow">→</span>${chip(i.file, `v${i.n}`, i.feedback.slice(0, 70) + (i.feedback.length > 70 ? '…' : ''))}`).join('')}</div>
+    <div class="iter-h"><span class="label">Itérer</span><span class="m">${its.length ? `Ton retour part de <b>v${its.at(-1).n}</b>, la version actuelle, et donne v${next}. L'historique des passes est sur la carte.` : 'On affine la direction choisie : chaque retour donne une version de plus, qui garde tout le reste.'}</span></div>
     <form id="iter-form" class="iter-form"><input type="hidden" name="from" value="${esc(base)}">
       <textarea class="f" name="feedback" rows="2" placeholder="Ton retour sur ${esc(its.length ? `v${its.at(-1).n}` : 'v1')} : ce qui doit changer, précisément (ex : le nom de la sourate deux fois plus grand, moins de gris, le lecteur toujours visible)"></textarea>
       <div class="iter-f"><span class="m">Ou dans Claude Code : <code>/design-iterate</code> (sans coût d'API)</span><button class="btn primary" ${state.running ? 'disabled' : ''}>Itérer → v${next}</button></div></form>
@@ -452,7 +482,12 @@ const pages = {
     const order = [...(cur.order || []), 'claude', 'gpt', 'gemini', 'fusion'];
     const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...Object.keys(cur.status || {}).filter(k => k !== 'critique'), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
     const fbOf = k => cur.feedback?.[k + '.html'] || {};
-    const visible = state.hideRejected ? keys.filter(k => fbOf(k).verdict !== 'reject') : keys;
+    // Itérations : v2, v3… sont des passes successives d'une même direction, pas des propositions concurrentes.
+    // La grille montre une carte par direction, avec sa dernière passe (« actuelle ») ; les précédentes vont dans l'historique.
+    const lin = lineages(cur);
+    const shownKey = k => lin.latest[k] || k;
+    const grid = [...new Set(keys.filter(k => !lin.isIter.has(k)).map(shownKey))];
+    const visible = state.hideRejected ? grid.filter(k => fbOf(k).verdict !== 'reject') : grid;
     const shown = state.focus && keys.includes(state.focus) ? [state.focus] : visible;
     const groups = d.byScreen || [];
     const curGroup = groups.find(g => g.versions.some(v => v.id === cur.id));
@@ -463,7 +498,7 @@ const pages = {
         : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>`
           : st === 'interrupted' ? `<div class="status err">Génération interrompue (processus arrêté). Relance la comparaison.</div>`
             : `<div class="status">${st === 'reading' ? 'Lecture du contexte…' : 'Génération en cours…'}</div>`;
-      const rd = cur.readings?.[k];
+      const rd = cur.readings?.[k] || cur.readings?.[lin.rootOf[k]];
       const fams = d.library?.families || [];
       const famOf = v => fams.find(f => f.id === v || f.name.toLowerCase() === String(v || '').toLowerCase());
       const fam = famOf(rd?.famille);
@@ -476,14 +511,14 @@ const pages = {
       const lib = fb.verdict === 'keep' ? `<div class="libsave"><select class="f" data-lib-family>${fams.map(f => `<option value="${esc(f.id)}" ${fam?.id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select><button class="btn sm ghost" data-lib>Ajouter à la bibliothèque</button></div>` : '';
       const reading = rd ? `<div class="reading">${tags}<b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
       return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''} ${fb.verdict === 'reject' ? 'rejected' : ''} ${fb.verdict === 'keep' ? 'kept' : ''}" data-file="${esc(file)}">
-        <div class="vcard-h"><div><b>${esc(labelOf(k, cur))}</b> <span class="m">${esc(cur.models?.[k] || '')}${cur.divergence?.reprises?.includes(k) ? ' · refaite (trop proche)' : ''}</span></div>
+        <div class="vcard-h"><div><b>${esc(lin.rootOf[k] && lin.rootOf[k] !== k ? `${labelOf(lin.rootOf[k], cur)} · ${labelOf(k, cur)}` : labelOf(k, cur))}</b> <span class="m">${esc(cur.models?.[k] || '')}${cur.divergence?.reprises?.includes(k) ? ' · refaite (trop proche)' : ''}</span></div>
           <div style="display:flex;gap:4px">
           <button class="btn sm ghost ${fb.verdict === 'keep' ? 'on' : ''}" data-verdict="keep" title="À garder pour la fusion">Garder</button>
           <button class="btn sm ghost ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre">Rejeter</button>
           ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Choix final</span>' : `<button class="btn sm ghost" data-adopt title="Choix final pour cet écran">Choisir</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
           <a class="btn sm ghost" href="${B}/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank" data-open-vp title="Ouvrir dans un onglet (en mode Mobile : une fenêtre de téléphone)">↗</a></div></div>
-        ${reading}${critic}${body}${frames}
+        ${lineageBlock(cur, k, lin)}${reading}${critic}${body}${frames}
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
           <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
     };
@@ -723,6 +758,7 @@ document.addEventListener('click', async e => {
   const ref = t.closest('[data-ref]'); if (ref) return openRef(ref.dataset.ref);
   if (t.closest('#drop') && !t.closest('form') && !t.closest('input')) return $('#file-in').click();
   const v = t.closest('[data-version]'); if (v) { state.follow = false; state.version = v.dataset.version; state.focus = null; return render(); }
+  const ft = t.closest('[data-focus-to]'); if (ft) { const lin = lineages(state.data.versions.find(v => v.id === state.version) || {}); const k = ft.dataset.focusTo; state.focus = lin.latest[lin.rootOf[k]] === k ? null : k; render(); return; }
   const f = t.closest('[data-focus]'); if (f) { state.focus = state.focus ? null : f.dataset.focus; return render(); }
   const vp = t.closest('[data-vp-btn]'); if (vp) { state.viewport = vp.dataset.vpBtn; return render(); }
   const card = t.closest('.vcard');

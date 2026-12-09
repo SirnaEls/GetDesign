@@ -48,7 +48,7 @@ GEMINI_API_KEY=...
 
 Clé sur [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Vérifie-la avec `getdesign doctor` (aucun token consommé). Aucune clé Claude ou GPT n'est demandée.
 
-Réglages dans `design/design.config.json` (aussi modifiables dans l'onglet Versions du Studio) :
+Réglages dans `design/design.config.json` (aussi modifiables dans la page Propositions du Studio) :
 
 ```json
 "providers": ["gemini"],

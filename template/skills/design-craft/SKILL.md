@@ -49,6 +49,6 @@ getdesign polish <version> --passes 2   # ou laisse Gemini faire critique → it
 Ne présente jamais une version que le critique classe sous le seuil sans le dire.
 
 ## Présenter
-Dis à l'utilisateur, en quelques lignes : la lecture en une phrase, le moment signature, ce que chaque passe a corrigé, ta note face aux références et ce qui manque encore. Il voit tout dans le Studio (onglet Versions : la version, ses itérations, les images de l'animation). Ensuite, ses retours passent par `/design-iterate`.
+Dis à l'utilisateur, en quelques lignes : la lecture en une phrase, le moment signature, ce que chaque passe a corrigé, ta note face aux références et ce qui manque encore. Il voit tout dans le Studio (Propositions : la version, ses itérations, les images de l'animation). Ensuite, ses retours passent par `/design-iterate`.
 
 Si l'utilisateur veut explorer plusieurs pistes, fais 2 directions dans le même `propose` (`--file a.html --file b.html`), chacune avec sa lecture, ou lance `/design-compare` (Gemini, coût estimé avant).

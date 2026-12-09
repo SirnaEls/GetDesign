@@ -373,3 +373,6 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .bitem { display: grid; grid-template-columns: 96px 1fr; gap: 10px; border-top: 1px solid var(--st-line, rgba(0,0,0,.08)); padding-top: 8px; font-size: 13px; }
 .bitem img { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; object-position: top; border-radius: 4px; }
 .bitem .tag { margin: 0; }
+.frames { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; }
+.frames a { flex: 0 0 auto; display: grid; gap: 2px; text-decoration: none; color: var(--fg-2, #888); font-size: 11px; }
+.frames img { height: 90px; border-radius: 4px; border: 1px solid var(--line, #ddd); }

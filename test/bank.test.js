@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { scrapeToBank, addItem, searchBank, useInProject, readBank, updateSite, findEntry, bankStats } from '../lib/bank.js';
 import { describeSnapshot } from '../lib/scrape.js';
@@ -157,4 +157,22 @@ test('concept : vide → la recherche est refusée ; seuil qualité : banal, pre
   assert.equal(belowBar({ banal: 2, premium: 8, plus_fort_que_prompt_froid: false }), true);
   assert.equal(belowBar({ banal: 2, premium: 8 }), false);
   assert.ok(bankStats().home.endsWith('bank'));
+});
+
+test('scrape : une page de blocage ou une 404 n\'entre pas dans la banque (site gardé comme rejeté)', { skip: !findBrowser() && 'pas de navigateur' }, async () => {
+  const srv = await serve((req, e, res) => {
+    if (req.url === '/cf') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<title>Just a moment...</title><p>Checking your browser</p>'); }
+    res.writeHead(404, { 'content-type': 'text/html' }); res.end('<title>Not found</title>');
+  });
+  try {
+    await assert.rejects(scrapeToBank(srv.url + '/cf'), e => e.kind === 'blocked' && /blocage/.test(e.message));
+    await assert.rejects(scrapeToBank(srv.url + '/rien'), /HTTP 404/);
+    const s = readBank().sites.find(x => x.url === srv.url + '/cf');
+    assert.equal(s.verdict, 'reject'); assert.deepEqual(s.shots, []);
+  } finally { await srv.close(); }
+});
+
+test('aide complète même redirigée dans un pipe', () => {
+  const r = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+  assert.match(r.stdout, /getdesign refs remove/);
 });

@@ -57,7 +57,7 @@ Puis apporte-les au projet et dis comment ils servent ICI :
 bank_use { ids: [...], screen: "Accueil" }        # ou : getdesign bank use <ids> --screen "Accueil"
 getdesign refs set <id> --pattern "… → chez nous : le nom de la sourate en arabe, 120 px, seul pendant la lecture"
 ```
-Ajoute 1 ou 2 contre-exemples de la catégorie (`getdesign import <url> --circle categorie --verdict avoid --avoid "…"`).
+Ajoute 1 ou 2 contre-exemples de la catégorie (`getdesign import <url> --kind screen --circle categorie --verdict avoid --avoid "…"`).
 
 ## Passe 5 : images de contenu réelles
 Si le produit montre des photos, pochettes, portraits ou illustrations, récupère de vraies images (`getdesign assets add <url|fichier> --role "…" --credit "…"`), libres de droits ou fournies par l'utilisateur, source notée.

@@ -385,7 +385,8 @@ const pages = {
           <label class="chk"><input type="checkbox" name="judge" checked> Critique du juge</label>
           <label class="chk"><input type="checkbox" name="images" checked> Joindre les images du moodboard</label></div>
           <div style="display:flex;gap:12px;align-items:center"><span class="m" id="cost-est" title="Estimation avant lancement (±40 %, réflexion comprise). Aucun appel n'est fait pour l'estimer.">${state.estimate ? `Coût estimé : ${esc(state.estimate.text)} · ${state.estimate.calls.min}${state.estimate.calls.max > state.estimate.calls.min ? `–${state.estimate.calls.max}` : ''} appels` : 'Coût estimé : …'}</span>
-          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Comparer'}</button></div></div>
+          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Explorer avec Gemini'}</button></div></div>
+        <div class="hint">Le rendu principal se fait dans Claude Code (<code>/design-craft</code>, sans coût d'API) et arrive ici tout seul. Ce bouton fait explorer par Gemini une direction alternative à celle de l'atelier pour cet écran.</div>
         ${!avail.length ? `<div class="hint">Ajoute <code>GEMINI_API_KEY</code> dans le <code>.env</code> du projet (clé sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>), puis relance le Studio.</div>` : ''}
         ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}
       </form>`;
@@ -412,7 +413,9 @@ const pages = {
       const fam = famOf(rd?.famille);
       const tags = rd ? `${rd.famille ? `<span class="tag">${esc(fam?.name || rd.famille)}</span>` : ''}${rd._exploration ? '<span class="tag explore" title="Piste d\'exploration : ignore ton goût appris et change de famille">exploration</span>' : ''}` : '';
       const cr = cur.critic?.[k];
-      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary>Banal ${cr.banal}/10${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}</summary>${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
+      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary>Banal ${cr.banal}/10${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}${cr.niveauVsRefs !== undefined ? ` · face aux refs ${cr.niveauVsRefs}/10` : ''}</summary>${(cr.ecartRefs || []).map(x => `<div>· écart avec les refs : ${esc(x)}</div>`).join('')}${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
+      const fr = (cur.frames || []).filter(f => f.startsWith(k + '.t'));
+      const frames = fr.length ? `<div class="frames" title="Entrée animée : images pendant le chargement">${fr.map(f => `<a href="${B}/design/versions/${esc(cur.id)}/${esc(f)}?v=${state.stamp}" target="_blank"><img src="${B}/design/versions/${esc(cur.id)}/${esc(f)}?v=${state.stamp}" alt="" loading="lazy"><span>${Number(f.match(/\.t(\d+)/)[1])} ms</span></a>`).join('')}</div>` : '';
       const why = fb.verdict ? `<input class="f reason" data-reason value="${esc(fb.reason || '')}" placeholder="${fb.verdict === 'keep' ? 'Pourquoi tu la gardes' : 'Pourquoi tu la rejettes'}, en une phrase (nourrit ton goût sur ce projet)">` : '';
       const lib = fb.verdict === 'keep' ? `<div class="libsave"><select class="f" data-lib-family>${fams.map(f => `<option value="${esc(f.id)}" ${fam?.id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select><button class="btn sm ghost" data-lib>Ajouter à la bibliothèque</button></div>` : '';
       const reading = rd ? `<div class="reading">${tags}<b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
@@ -424,7 +427,7 @@ const pages = {
           ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Choix final</span>' : `<button class="btn sm ghost" data-adopt title="Choix final pour cet écran">Choisir</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
           <a class="btn sm ghost" href="${B}/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
-        ${reading}${critic}${body}
+        ${reading}${critic}${body}${frames}
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
           <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
     };

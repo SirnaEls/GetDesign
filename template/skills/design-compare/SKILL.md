@@ -1,9 +1,11 @@
 ---
 name: design-compare
-description: Fait proposer un écran ou un composant en 3 directions vraiment différentes par Gemini, chacune selon sa propre lecture du même contexte (familles, structures, palettes et typos différentes), avec coût estimé, rendu réel, juge de divergence, critique comparative, puis fusion de ce que l'utilisateur a choisi. À utiliser pour explorer une direction, un écran clé ou un composant quand l'utilisateur veut plusieurs options.
+description: En option, après /design-craft : fait explorer par Gemini une direction alternative (1 par défaut, jusqu'à 6 avec --directions) à celle que Claude Code a travaillée, ou plusieurs directions vraiment différentes, chacune selon sa propre lecture du même contexte (familles, structures, palettes et typos différentes), avec coût estimé, rendu réel, juge de divergence, critique comparative, puis fusion de ce que l'utilisateur a choisi. À utiliser pour explorer une direction, un écran clé ou un composant quand l'utilisateur veut plusieurs options.
 ---
 
-# Comparaison divergente (Gemini, 3 directions)
+# Exploration Gemini (option)
+
+Pour une v1 premium, la voie par défaut est `/design-craft` : une seule direction rendue par Claude Code, poussée en plusieurs passes face aux références de niveau. Gemini reste la critique externe (`getdesign critique`). La comparaison sert quand l'utilisateur veut voir une autre piste : par défaut UNE direction Gemini, qui lit la direction d'atelier du même écran (`--screen`) et doit s'en écarter. `--directions 3` pour en voir plusieurs. Elle coûte des appels API (coût estimé avant).
 
 ## Avant de lancer
 1. `design/concept.md` doit être rempli (`/design-concept`) et `getdesign research` doit passer (`/design-research`, autonome). Sinon les trois directions retombent sur la version à battre : ce qu'un simple prompt aurait donné.
@@ -15,7 +17,8 @@ description: Fait proposer un écran ou un composant en 3 directions vraiment di
 ## Lancer
 ```bash
 getdesign estimate "<demande>"                    # coût estimé, sans rien lancer
-getdesign compare "<demande>"                     # 3 directions Gemini : lectures, rendus, captures, divergence, critique
+getdesign compare "<demande>" --screen Accueil    # 1 direction Gemini, alternative à l'atelier du même écran
+getdesign compare "<demande>" --directions 3     # 3 directions Gemini : lectures, rendus, captures, divergence, critique
 getdesign compare "<demande>" --screen "Accueil"  # écran du parcours : range la comparaison avec celles du même écran
 getdesign compare "<demande>" --pro render        # modèle puissant (models.geminiPro) pour les rendus
 ```
@@ -27,7 +30,7 @@ Ce qui se passe :
 3. **Rendus** : chaque direction rend sa propre lecture en HTML, avec les vraies images de `design/assets/`, et reçoit les garde-fous de SA famille (principes, pièges, références validées de la bibliothèque).
 4. **Captures** : chaque proposition est capturée au format de la demande (`gemini-1.png`…) si Chrome, Edge ou Chromium est installé.
 4 bis. **Juge de divergence** : il compare les captures ; deux rendus trop proches (≥ 7/10) → le plus tardif est refait une fois en gardant sa lecture (l'ancien va dans `_avant-divergence/`). `generation.divergence` : `"retry"` (défaut), `"flag"`, `"off"`.
-5. **Critique visuelle, seuil exigeant** : chaque proposition est jugée seule, contre sa propre lecture, les pièges de sa famille, le concept et la version à battre (jamais contre les autres ni contre un idéal unique). Elle est refaite une fois, en gardant sa lecture, si elle est banale (≥ 4/10), pas au niveau premium (< 7/10) ou pas meilleure qu'un simple prompt ; l'ancienne va dans `_avant-critique/`. Seuils : `generation.criticThreshold` (4), `generation.premiumMin` (7). `generation.critic` : `"retry"` (défaut), `"flag"`, `"off"` ; `--no-critic`.
+5. **Critique visuelle, seuil exigeant** : chaque proposition est jugée seule, contre sa propre lecture, les pièges de sa famille, le concept et la version à battre (jamais contre les autres ni contre un idéal unique). Le critique voit aussi 2 ou 3 références de niveau (les meilleures images hors catégorie du moodboard) et note « face aux refs ». Elle est refaite une fois, en gardant sa lecture, si elle est banale (≥ 4/10), pas au niveau premium (< 7/10), sous les références (< 7/10, `generation.refsMin`) ou pas meilleure qu'un simple prompt ; l'ancienne va dans `_avant-critique/`. Seuils : `generation.criticThreshold` (4), `generation.premiumMin` (7). `generation.critic` : `"retry"` (défaut), `"flag"`, `"off"` ; `--no-critic`.
 6. **Critique comparative** : le juge compare les rendus axe par axe dans `judge.md`. Il ne fusionne pas.
 
 Tant que `tokens.json` est celui par défaut, chaque proposition définit sa palette. Une fois une direction posée, elles utilisent les tokens et signalent leurs écarts.
@@ -62,7 +65,7 @@ Une paire par modèle : la direction gardée (ou choisie) et un rendu à froid (
 - **clé absente ou refusée** : `GEMINI_API_KEY` manque dans `.env` ou est invalide.
 - **modèle inconnu** : change `models.gemini` (ou `geminiPro`) dans `design/design.config.json` ou dans le Studio, puis `getdesign doctor`.
 - **quota épuisé** : crédit ou quota Google à vérifier (aistudio.google.com/usage). `getdesign doctor --live` le vérifie avant une série de comparaisons.
-- **coût au-dessus du plafond** : propose moins de directions ou le modèle économique, ou demande l'accord de l'utilisateur pour `--yes`.
+- **coût au-dessus du plafond** : propose moins de directions ou un modèle moins cher (Gemini 4 Hydrogen), ou demande l'accord de l'utilisateur pour `--yes`.
 - **statut `interrupted`** : le processus a été arrêté (Ctrl+C, kill) ; relance la comparaison.
 - **lecture illisible** : le modèle n'a pas rendu de JSON ; relance.
 - **réponse coupée** : augmente `generation.maxTokens` ou découpe la demande.

@@ -16,6 +16,6 @@ Le design de ce projet vit dans `design/` et c'est la source de vérité :
 
 Avant tout travail d'interface (nouvelle page, composant, feature avec de l'UI), utilise le skill `design-apply`. N'invente jamais une couleur, une police ou un espacement hors tokens.
 Skills disponibles : `design-brief`, `design-research`, `design-moodboard`, `design-direction`, `design-compare`, `design-library`, `design-apply`, `design-review`.
-Pour une comparaison, décris l'écran et son contenu, jamais les couleurs ou les polices dans la demande : sinon les trois modèles rendent la même chose.
+Pour une comparaison, décris l'écran et son contenu, jamais les couleurs ou les polices dans la demande : sinon les trois directions rendent la même chose.
 Le Studio getdesign (`getdesign studio`, http://localhost:4321 ou le port libre suivant) se rafraîchit tout seul quand tu modifies `design/`. Il occupe son terminal : l'utilisateur le lance dans un terminal à part, ne le lance pas toi-même. Pour le moodboard, passe par `getdesign import` et `getdesign refs` plutôt que d'éditer `refs.json`.
 Lance toujours la commande `getdesign` directement, jamais `npx getdesign` : sur npm, ce nom appartient à un autre outil.

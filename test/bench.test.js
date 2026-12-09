@@ -7,13 +7,13 @@ import { compare } from '../lib/compare.js';
 import { runBench, listBenches, vote, benchScore, coldPrompt } from '../lib/bench.js';
 import { recordVerdict } from '../lib/taste.js';
 import { startServer } from '../lib/server.js';
-import { tempDesign } from './helpers.js';
+import { tempDesign, threeModels } from './helpers.js';
 import { fakeApis } from './fake-apis.js';
 
 test('compare : chaque lecture choisit sa famille, le goût va aux lectures « dans le goût », la dernière explore', async () => {
   const f = await fakeApis({ families: { claude: 'editorial', gpt: 'brutaliste', gemini: 'dense-technique' } });
   const dir = tempDesign();
-  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ generation: { order: ['claude', 'gpt', 'gemini'] } }));
+  threeModels(dir, { generation: { order: ['claude', 'gpt', 'gemini'] } });
   recordVerdict(dir, { version: 'v0', file: 'claude.html', verdict: 'keep', reason: 'la serif immense', family: 'editorial' });
   recordVerdict(dir, { version: 'v0', file: 'gpt.html', verdict: 'reject', reason: 'cartes partout', family: 'minimal' });
   try {
@@ -39,7 +39,7 @@ test('compare : chaque lecture choisit sa famille, le goût va aux lectures « d
 test('compare : deux lectures dans la même famille sont trop proches', async () => {
   const f = await fakeApis({ families: { claude: 'editorial', gpt: 'minimal', gemini: 'ludique', clash: true } });
   const dir = tempDesign();
-  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ generation: { order: ['claude', 'gpt', 'gemini'] } }));
+  threeModels(dir, { generation: { order: ['claude', 'gpt', 'gemini'] } });
   const logs = [];
   try {
     const { meta } = await compare(dir, 'Accueil', { capture: false, judge: false, critic: false, log: m => logs.push(m) });
@@ -51,6 +51,7 @@ test('compare : deux lectures dans la même famille sont trop proches', async ()
 test('critique visuelle : une proposition banale est reprise avant présentation, en gardant sa lecture', async () => {
   const f = await fakeApis({ banal: { gemini: 8 } });
   const dir = tempDesign();
+  threeModels(dir);
   const logs = [];
   try {
     const { dir: vdir, meta } = await compare(dir, 'Accueil', { capture: false, judge: false, log: m => logs.push(m) });
@@ -73,7 +74,7 @@ test('critique visuelle : une proposition banale est reprise avant présentation
 test('critique visuelle en mode "flag" : signale sans reprendre', async () => {
   const f = await fakeApis({ banal: { gpt: 9 } });
   const dir = tempDesign();
-  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ generation: { critic: 'flag' } }));
+  threeModels(dir, { generation: { critic: 'flag' } });
   try {
     const { meta } = await compare(dir, 'Accueil', { capture: false, judge: false });
     assert.equal(meta.critic.gpt.banal, 9);
@@ -84,6 +85,7 @@ test('critique visuelle en mode "flag" : signale sans reprendre', async () => {
 test('banc d\'essai : getdesign contre prompt à froid, origine masquée jusqu\'au vote, score cumulé', async () => {
   const f = await fakeApis();
   const dir = tempDesign();
+  threeModels(dir);
   writeFileSync(join(dir, 'brief.md'), '# Brief\n<!-- consigne -->\nApp de récitation du Coran pour pratiquants.');
   try {
     const { id: vid } = await compare(dir, 'Accueil mobile', { capture: false, judge: false, critic: false });

@@ -100,9 +100,9 @@ test('migration en douceur : un design/ existant est enregistré tel quel, aucun
 });
 
 test('Studio multi-projets : chaque projet ne voit que son dossier (API, fichiers, écritures, live reload, clés)', async () => {
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.GEMINI_API_KEY;
   const a = app('Alpha', 'RefA'), b = app('Beta', 'RefB');
-  writeFileSync(join(dirname(a), '.env'), 'ANTHROPIC_API_KEY=cle-alpha\n');
+  writeFileSync(join(dirname(a), '.env'), 'GEMINI_API_KEY=cle-alpha\n');
   const pb = registerProject(b).project;
   const s = await startServer(a, { port: 0, open: false });
   const base = `http://127.0.0.1:${s.address().port}`;
@@ -121,9 +121,9 @@ test('Studio multi-projets : chaque projet ne voit que son dossier (API, fichier
     assert.notEqual(da.root, db.root);
 
     // Clés : le .env d'Alpha ne sert pas à Beta, et n'entre pas dans process.env
-    assert.ok(da.providers.includes('claude'));
-    assert.ok(!db.providers.includes('claude'));
-    assert.equal(process.env.ANTHROPIC_API_KEY, undefined);
+    assert.ok(da.providers.includes('gemini'));
+    assert.ok(!db.providers.includes('gemini'));
+    assert.equal(process.env.GEMINI_API_KEY, undefined);
 
     // Fichiers : /p/<id>/design/… lit le bon dossier, et ne sort pas de son dossier
     assert.equal(await (await fetch(`${base}/p/${pb.id}/design/moodboard/images/secret.png`)).text(), 'RefB');

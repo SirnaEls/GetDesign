@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { compare, captureVersions, createVersionDir } from '../lib/compare.js';
 import { findBrowser } from '../lib/importer.js';
 import { decodePng } from '../lib/png.js';
-import { serve, sse, tempDesign, samplePng } from './helpers.js';
+import { serve, sse, tempDesign, samplePng, threeModels } from './helpers.js';
 
 import { fakeApis, reading, sysOf } from './fake-apis.js';
 
 test('compare : lectures séquentielles qui divergent, rendus, critique sans fusion', async () => {
   const f = await fakeApis();
   const dir = tempDesign();
-  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ generation: { effort: 'medium', order: ['claude', 'gpt', 'gemini'] } }));
+  threeModels(dir, { generation: { effort: 'medium', order: ['claude', 'gpt', 'gemini'] } });
   const logs = [];
   try {
     const { dir: vdir, meta } = await compare(dir, 'Accueil mobile 390px', { capture: false, log: m => logs.push(m) });
@@ -47,7 +47,7 @@ test('compare : lectures séquentielles qui divergent, rendus, critique sans fus
 test('compare : un modèle cassé est ignoré, la critique passe à un autre juge', async () => {
   const f = await fakeApis({ claudeBroken: true });
   const dir = tempDesign();
-  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ models: { claude: 'claude-nope', judge: 'claude' } }));
+  threeModels(dir, { models: { claude: 'claude-nope', judge: 'claude' } });
   const logs = [];
   try {
     const { meta } = await compare(dir, 'Écran test', { capture: false, log: m => logs.push(m) });
@@ -64,6 +64,7 @@ test('compare : un modèle cassé est ignoré, la critique passe à un autre jug
 test('fuse : combine seulement ce que l\'utilisateur a choisi, jamais une proposition rejetée', async () => {
   const f = await fakeApis();
   const dir = tempDesign();
+  threeModels(dir);
   try {
     const { id, dir: vdir } = await compare(dir, 'Écran test', { capture: false, judge: false });
     const metaPath = join(vdir, 'meta.json');
@@ -99,7 +100,7 @@ test('lectures : JSON extrait, proximité détectée sur la structure ou les anc
   assert.deepEqual(viewportFor('Écran PWA'), { width: 390, height: 844 });
   assert.deepEqual(viewportFor('Dashboard'), { width: 1440, height: 900 });
   assert.deepEqual(parsePicks('structure:gemini, palette = claude.html'), [{ axis: 'structure', from: 'gemini' }, { axis: 'palette', from: 'claude' }]);
-  assert.throws(() => parsePicks('gemini'), /Format : axe:modèle/);
+  assert.throws(() => parsePicks('gemini'), /Format : axe:proposition/);
 });
 
 test('dossiers de version uniques : même minute et même début de demande ne se marchent plus dessus', async () => {
@@ -153,7 +154,7 @@ test('juge à court de crédit : un autre modèle fait la critique', async () =>
   Object.assign(process.env, { ANTHROPIC_BASE_URL: api.url, OPENAI_BASE_URL: api.url, ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'b' });
   delete process.env.GEMINI_API_KEY;
   const dir = tempDesign();
-  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ models: { judge: 'claude' } }));
+  threeModels(dir, { models: { judge: 'claude' } });
   const logs = [];
   try {
     const { dir: vdir, meta } = await compare(dir, 'Écran juge', { only: ['claude', 'gpt'], label: 'Juge en panne', capture: false, log: m => logs.push(m) });

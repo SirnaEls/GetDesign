@@ -123,6 +123,9 @@ test('composants : extraits de la direction retenue, avec les tokens, sans écra
   delete process.env.OPENAI_API_KEY; delete process.env.GEMINI_API_KEY;
   try {
     const dir = project();
+    // Claude réactivé pour ce projet (Gemini seul par défaut).
+    const cfg = join(dir, 'design.config.json');
+    writeFileSync(cfg, JSON.stringify({ ...(existsSync(cfg) ? JSON.parse(readFileSync(cfg, 'utf8')) : {}), providers: ['claude'], models: { judge: 'claude' } }));
     // Un projet créé par une ancienne version de init a encore le bouton d'exemple : il ne compte pas.
     cpSync(join(TPL, '..', 'legacy', 'components', 'boutons.html'), join(dir, 'components', 'boutons.html'));
     assert.deepEqual(listComponents(dir), []);

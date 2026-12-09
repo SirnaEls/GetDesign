@@ -83,3 +83,8 @@ export function tempDesign() {
   writeFileSync(join(dir, 'moodboard', 'refs.json'), '{"refs":[]}');
   return dir;
 }
+
+/** Projet qui réactive Claude et GPT à côté de Gemini (ancien mode : une direction par fournisseur). */
+export function threeModels(dir, config = {}) {
+  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ providers: ['claude', 'gpt', 'gemini'], ...config }));
+}

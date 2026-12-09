@@ -1,6 +1,6 @@
 ---
 name: design-craft
-description: Rend toi-même (Claude Code, sans coût d'API) UNE direction d'écran au niveau des meilleurs sites de la banque, en plusieurs passes de finition où tu compares ta capture aux références de niveau, puis l'enregistre dans le Studio. Voie par défaut pour une v1 premium ; design-compare (Gemini, 3 directions) reste l'option pour explorer large.
+description: Rend toi-même (Claude Code, sans coût d'API) UNE direction d'écran au niveau des meilleurs sites de la banque, en plusieurs passes de finition où tu compares ta capture aux références de niveau, puis l'enregistre dans le Studio. Voie par défaut pour une v1 premium ; Gemini sert de critique externe (getdesign critique) et, en option, d'explorateur d'une direction alternative (design-compare).
 ---
 
 # Atelier : une direction, travaillée jusqu'au niveau des références

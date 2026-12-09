@@ -126,3 +126,19 @@ test('itération sur un rendu d\'atelier sans --from ; critique avec règles et 
     assert.match(prompt, /Corrections déjà demandées[\s\S]*assumer la liste/);
   } finally { await f.close(); }
 });
+
+test('Gemini explore une alternative à la direction d\'atelier du même écran (1 direction par défaut)', async () => {
+  const { compare } = await import('../lib/compare.js');
+  const f = await fakeApis();
+  const dir = tempDesign();
+  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ providers: ['gemini'] }));
+  const src = join(dir, 'v1.html'); writeFileSync(src, '<p>atelier</p>');
+  const lec = join(dir, 'l.json'); writeFileSync(lec, JSON.stringify({ nom: 'Rahl', famille: 'editorial', these: 'le mot seul' }));
+  try {
+    const p = await propose(dir, 'Accueil', { files: [src], screen: 'Accueil', reading: lec, capture: false });
+    const { meta } = await compare(dir, 'Accueil mobile', { screen: 'Accueil', capture: false, judge: false, critic: false });
+    assert.equal(meta.order.length, 1);
+    assert.equal(meta.alternativeTo, p.id);
+    assert.match(f.calls.find(c => c.step === 'reading').prompt, /Rahl/);
+  } finally { await f.close(); }
+});

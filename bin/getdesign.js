@@ -38,15 +38,12 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
   --project <id>                  Avec n'importe quelle commande : vise ce projet depuis n'importe où
                                   (ex : getdesign compare "…" --project quranpwa)
   getdesign tokens                Génère design/build (CSS vars, thème Tailwind v4, JSON)
-  getdesign compare "<demande>"   Gemini propose 3 directions vraiment différentes : chacune écrit
-                                  d'abord sa lecture (la 2e et la 3e doivent s'écarter des
-                                  précédentes, avec des familles de design pas encore prises et une
-                                  température plus haute), puis la rend en HTML. Captures réelles,
-                                  juge de divergence (refait un rendu trop proche), critique
-                                  comparative (sans fusion). Coût estimé affiché avant de lancer.
-                                  Décris l'écran et son contenu, pas le design : sinon les
-                                  directions exécutent la même consigne.
-      --directions 3              Nombre de directions (2 à 6)
+  getdesign compare "<demande>"   Option : Gemini explore une direction ALTERNATIVE à celle de
+                                  l'atelier de Claude Code sur le même écran (--screen), ou plusieurs
+                                  directions qui s'écartent l'une de l'autre (--directions 3). Lecture
+                                  puis rendu HTML, captures, critique face aux références. Coût estimé
+                                  affiché avant. Décris l'écran et son contenu, pas le design.
+      --directions 1              Nombre de directions (1 par défaut, jusqu'à 6)
       --pro render|all|off        Modèle puissant (models.geminiPro) pour les rendus, ou partout
       --yes                       Passe outre le plafond generation.maxCostUsd
       --only claude,gemini        Fournisseurs (seulement si tu as réactivé Claude ou GPT)

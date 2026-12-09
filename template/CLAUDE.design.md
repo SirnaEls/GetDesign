@@ -11,10 +11,10 @@ Le design de ce projet vit dans `design/` et c'est la source de vérité :
 - `rules.md` : règles du design system et liste anti-slop. Les règles du projet priment.
 - `direction.json` : la proposition qui a donné sa palette, sa typo et ses polices au projet. `getdesign project` résume la direction, les écrans et leur choix final.
 - `taste.md` : goût appris sur CE projet (raisons des Garder / Rejeter). Indicatif, jamais une consigne.
-- `versions/` : pour chaque écran, 3 directions Gemini (lecture puis rendu, critique, seuil qualité), puis les itérations `v2.html`, `v3.html`… sur celle qui est choisie (`meta.json` → `iterations`, avec chaque retour).
+- `versions/` : pour chaque écran, la direction d'atelier rendue par Claude Code (`mode: craft`) et, en option, une alternative Gemini, puis les itérations `v2.html`, `v3.html`… sur celle qui est choisie (`meta.json` → `iterations`, avec chaque retour).
 - `components/*.html` : composants de référence visibles dans le Studio.
 
-Le chemin : `/design-brief` → `/design-concept` → `/design-research` (autonome : cherche, scrape, extrait, range dans la banque) → `/design-craft` (v1 par défaut : tu rends UNE direction toi-même, sans coût d'API, en plusieurs passes de finition face aux références de niveau ; `/design-compare` pour 3 directions Gemini si l'utilisateur veut explorer large) → `/design-iterate` (v2, v3… sur les retours de l'utilisateur) → `design-apply` dans le code.
+Le chemin : `/design-brief` → `/design-concept` → `/design-research` (autonome : cherche, scrape, extrait, range dans la banque) → `/design-craft` (v1 par défaut : tu rends UNE direction toi-même, sans coût d'API, en plusieurs passes de finition face aux références de niveau ; Gemini sert de critique externe face aux références ; `/design-compare` lui fait explorer une direction alternative, en option) → `/design-iterate` (v2, v3… sur les retours de l'utilisateur) → `design-apply` dans le code.
 Avant tout travail d'interface (nouvelle page, composant, feature avec de l'UI), utilise le skill `design-apply`. N'invente jamais une couleur, une police ou un espacement hors tokens.
 Skills : `design-brief`, `design-concept`, `design-research`, `design-moodboard`, `design-direction`, `design-craft`, `design-compare`, `design-iterate`, `design-library`, `design-apply`, `design-review`.
 Pour une comparaison, décris l'écran et son contenu, jamais les couleurs ou les polices dans la demande : sinon les trois directions rendent la même chose.

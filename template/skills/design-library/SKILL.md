@@ -5,6 +5,8 @@ description: Gère les familles de design (minimal, éditorial, brutaliste…, e
 
 # Familles, bibliothèque et goût
 
+À ne pas confondre avec la **banque de design** (`~/.getdesign/bank`, `getdesign bank`, serveur MCP `getdesign`) : la banque garde la matière brute de `/design-research` (sites scrapés et éléments mesurés) ; la bibliothèque garde des familles et des propositions validées.
+
 Le design est subjectif : getdesign ne pousse pas un style unique. Il connaît plusieurs **familles de design**, chacune avec ses principes, ses signatures possibles et ses pièges. Les lectures de `design-compare` choisissent librement leur famille ; ses règles servent ensuite de garde-fous pendant le rendu.
 
 ## Familles

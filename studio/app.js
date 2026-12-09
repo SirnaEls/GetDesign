@@ -15,10 +15,12 @@ const api = async (path, opts = {}) => {
 };
 
 const ROUTES = [
-  ['projet', 'Projet'], ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['importer', 'Importer'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
+  ['projet', 'Projet'], ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['banque', 'Banque'], ['importer', 'Importer'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
   ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['banc', 'Banc d\'essai'], ['gout', 'Goût & familles'], ['regles', 'Règles'],
 ];
 const LABEL = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', fusion: 'Fusion' };
+const CIRCLE = { 'hors-categorie': 'hors catégorie', produit: 'produit', domaine: 'domaine', categorie: 'catégorie' };
+const TYPE_FR = { component: 'composant', layout: 'mise en page', motion: 'mouvement', interaction: 'interaction', typo: 'typo', palette: 'palette', texture: 'matière', imagery: 'image', navigation: 'navigation', principle: 'principe' };
 /** Nom d'une proposition : "gemini-2" → "Gemini · direction 2" (libellés de meta.json sinon). */
 const labelOf = (k, v) => v?.labels?.[k] || LABEL[k] || String(k).replace(/^(claude|gpt|gemini)-(\d+)$/, (_, p, n) => `${LABEL[p]} · direction ${n}`).replace(/^fusion-(\d+)$/, 'Fusion $1');
 const usd = x => x == null ? '?' : x > 0 && x < 0.01 ? '< 0,01 $' : `${Number(x).toFixed(2).replace('.', ',')} $`;
@@ -133,6 +135,24 @@ function refreshEstimate(delay = 300) {
 }
 
 // Résumé de la décision d'une comparaison : choix final, gardées et rejetées avec leurs raisons.
+/** Itérations : la lignée v1 → v2 → v3… et le champ « Ton retour ». */
+function iterations(d, cur, keys, fbOf) {
+  const its = cur.iterations || [];
+  const kept = keys.filter(k => fbOf(k).verdict === 'keep');
+  const base = its.length ? its.at(-1).file : cur.adopted || (kept[0] ? kept[0] + '.html' : '');
+  if (!base) return '';
+  const root = its[0]?.from || base;
+  const next = Math.max(1, ...its.map(i => i.n || 1)) + 1;
+  const chip = (file, label, sub) => `<button class="panel vchip ${state.focus === file.replace(/\.html$/, '') ? 'on' : ''}" data-focus="${esc(file.replace(/\.html$/, ''))}"><div class="vchip-t">${esc(label)}</div>${sub ? `<div class="vchip-d">${esc(sub)}</div>` : ''}</button>`;
+  return `<div class="panel iter">
+    <div class="iter-h"><span class="label">Itérations</span><span class="m">On affine la direction choisie : chaque retour donne une version de plus, qui garde tout le reste.</span></div>
+    <div class="iter-line">${chip(root, `v1 · ${labelOf(root.replace(/\.html$/, ''), cur)}`, 'direction choisie')}${its.map(i => `<span class="iter-arrow">→</span>${chip(i.file, `v${i.n}`, i.feedback.slice(0, 70) + (i.feedback.length > 70 ? '…' : ''))}`).join('')}</div>
+    <form id="iter-form" class="iter-form"><input type="hidden" name="from" value="${esc(base)}">
+      <textarea class="f" name="feedback" rows="2" placeholder="Ton retour sur ${esc(its.length ? `v${its.at(-1).n}` : 'v1')} : ce qui doit changer, précisément (ex : le nom de la sourate deux fois plus grand, moins de gris, le lecteur toujours visible)"></textarea>
+      <div class="iter-f"><span class="m">Ou dans Claude Code : <code>/design-iterate</code> (sans coût d'API)</span><button class="btn primary" ${state.running ? 'disabled' : ''}>Itérer → v${next}</button></div></form>
+  </div>`;
+}
+
 function decision(d, cur, keys, fbOf) {
   const name = k => esc(labelOf(k, cur));
   const reason = k => fbOf(k).reason || fbOf(k).comment || '';
@@ -182,8 +202,8 @@ const pages = {
   },
 
   vision(d) {
-    const order = ['brief', 'vision', 'journeys', 'specs'];
-    return head('Vision', 'Ce que l\'IA doit comprendre du produit avant de dessiner quoi que ce soit. Rempli avec <code>/design-brief</code>.') +
+    const order = ['concept', 'brief', 'vision', 'journeys', 'specs'];
+    return head('Vision', 'Ce que l\'IA doit comprendre du produit avant de dessiner quoi que ce soit. Rempli avec <code>/design-brief</code> puis <code>/design-concept</code>.') +
       `<div class="docs">${order.map(k => {
         const doc = d.docs[k];
         return `<article class="panel doc md ${isBlank(doc.content) ? 'blank' : ''}"><div class="doc-meta"><span class="label">${esc(doc.title)}</span><code>design/${esc(doc.file)}</code></div>${md(doc.content) || '<p><em>Vide</em></p>'}</article>`;
@@ -197,7 +217,7 @@ const pages = {
         ${swatches(r.colors)}
         <div class="ref-b">
           <div class="ref-t">${esc(r.title || host(r.url) || 'Sans titre')}</div>
-          ${r.verdict || r.kind || r.screen || r.product ? `<div class="ref-meta">${r.verdict === 'avoid' ? '<span class="tag avoid">À éviter</span>' : ''}${[r.product, r.screen && `écran ${r.screen}`, r.kind].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
+          ${r.verdict || r.kind || r.screen || r.product ? `<div class="ref-meta">${r.verdict === 'avoid' ? '<span class="tag avoid">À éviter</span>' : ''}${[r.circle && CIRCLE[r.circle], r.product, r.screen && `écran ${r.screen}`, r.kind].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
           ${r.note ? `<div class="ref-n">${esc(r.note)}</div>` : ''}
           ${(r.patterns || []).length ? `<ul class="patterns">${r.patterns.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
           ${r.keep || r.avoid ? `<div class="keepavoid">${r.keep ? `<div class="k"><b>Garder</b> ${esc(r.keep)}</div>` : ''}${r.avoid ? `<div class="a"><b>Éviter</b> ${esc(r.avoid)}</div>` : ''}</div>` : ''}
@@ -213,6 +233,32 @@ const pages = {
       auditPanel(d.audit) +
       (analysis ? `<h2 class="sec">Synthèse <small>moodboard/analysis.md</small></h2><article class="panel doc md">${md(analysis)}</article>` : '') +
       (refs.length ? `<div class="masonry">${refs.map(card).join('')}</div>` : `<div class="empty" style="margin-top:18px">Aucune référence pour l'instant.</div>`);
+  },
+
+  banque(d) {
+    const b = d.bank;
+    if (!b) return head('Banque', '') + '<div class="empty">Banque illisible.</div>';
+    const q = (state.bankQ || '').toLowerCase();
+    const match = (...xs) => !q || xs.join(' ').toLowerCase().includes(q);
+    const inProject = new Set((d.moodboard.refs || []).map(r => r.bank).filter(Boolean));
+    const sites = b.sites.filter(s => (state.bankRejected || s.verdict !== 'reject') && (match(s.title, s.why, s.tags.join(' '), s.mood.join(' '), s.fiche, s.circle) || b.items.some(i => i.site === s.id && match(i.name, i.spec, i.tags.join(' '), i.mood.join(' '), i.type))));
+    const img = (site, f) => `${'/bank/sites/'}${encodeURIComponent(site)}/${encodeURIComponent(f)}`;
+    const item = (i, s) => `<div class="bitem"><img src="${img(s.id, i.shot || 'hero.jpg')}" loading="lazy" alt=""><div><div><span class="tag">${esc(TYPE_FR[i.type] || i.type)}</span> <b>${esc(i.name)}</b></div><div class="m">${esc(i.spec)}</div>${i.why ? `<div class="m"><b>Pourquoi</b> ${esc(i.why)}</div>` : ''}${i.transpose ? `<div class="m"><b>Transposer</b> ${esc(i.transpose)}</div>` : ''}
+      ${inProject.has(i.id) ? '<span class="pill ok">dans le moodboard</span>' : `<button class="btn sm ghost" data-bank-use="${esc(i.id)}">Ajouter au moodboard</button>`}</div></div>`;
+    const card = s => `<div class="panel bsite ${s.verdict === 'reject' ? 'rejected' : ''}">
+      <a href="${esc(s.finalUrl || s.url)}" target="_blank" rel="noopener"><img class="bsite-hero" src="${img(s.id, 'hero.jpg')}" loading="lazy" alt="${esc(s.title)}"></a>
+      <div class="bsite-b"><div class="bsite-t"><b>${esc(s.title)}</b>${s.score ? ` <span class="pill">${s.score}/5</span>` : ''}${s.circle ? ` <span class="tag">${esc(CIRCLE[s.circle] || s.circle)}</span>` : ''}</div>
+        <div class="m">${esc(s.host)}${s.source ? ` · trouvé sur ${esc(s.source)}` : ''}${s.projects?.length ? ` · utilisé dans ${esc(s.projects.join(', '))}` : ''}</div>
+        ${s.why ? `<div class="bsite-why">${esc(s.why)}</div>` : ''}
+        ${s.palette?.length ? swatches(s.palette.map((hex, i) => ({ hex, share: i ? 10 : 30 }))) : ''}
+        <details><summary class="m">Relevé (typo, couleurs, mouvement)</summary><pre class="fiche">${esc(s.fiche)}</pre><div class="bshots">${(s.shots || []).map(x => `<a href="${img(s.id, x.file)}" target="_blank" title="${esc(x.role)}"><img src="${img(s.id, x.file)}" loading="lazy" alt="${esc(x.role)}"></a>`).join('')}</div></details>
+        ${b.items.filter(i => i.site === s.id).map(i => item(i, s)).join('')}
+        <div class="bsite-f">${inProject.has(s.id) ? '<span class="pill ok">site dans le moodboard</span>' : `<button class="btn sm ghost" data-bank-use="${esc(s.id)}">Site → moodboard</button>`}
+          <button class="btn sm ghost" data-bank-verdict="${esc(s.id)}" data-v="${s.verdict === 'reject' ? 'keep' : 'reject'}">${s.verdict === 'reject' ? 'Remettre' : 'Rejeter'}</button></div></div></div>`;
+    return head('Banque', 'Ce que <code>/design-research</code> a trouvé de meilleur, scrapé et mesuré, partagé entre tous tes projets. Chaque élément dit quoi (mesures), pourquoi ça marche et comment le transposer. Claude Code y accède par le MCP <code>getdesign</code>.',
+      `<span class="label">${b.kept} sites · ${b.items.length} éléments</span>`) +
+      `<div class="panel bank-tools"><input class="f" id="bank-q" placeholder="Filtrer : monumental, scroll, serif, nuit, palette…" value="${esc(state.bankQ || '')}"><label class="chk"><input type="checkbox" data-bank-rejected ${state.bankRejected ? 'checked' : ''}> Voir les rejetés</label></div>` +
+      (sites.length ? `<div class="bgrid">${sites.map(card).join('')}</div>` : `<div class="empty" style="margin-top:18px">${b.sites.length ? 'Rien ne correspond.' : 'Banque vide. Dans Claude Code : <code>/design-research</code>, qui cherche, scrape et range ici tout seul.'}</div>`);
   },
 
   importer(d) {
@@ -366,7 +412,7 @@ const pages = {
       const fam = famOf(rd?.famille);
       const tags = rd ? `${rd.famille ? `<span class="tag">${esc(fam?.name || rd.famille)}</span>` : ''}${rd._exploration ? '<span class="tag explore" title="Piste d\'exploration : ignore ton goût appris et change de famille">exploration</span>' : ''}` : '';
       const cr = cur.critic?.[k];
-      const critic = cr ? `<details class="critic ${cr.banal >= 6 ? 'warn' : ''}"><summary>Banal ${cr.banal}/10${cr.avant !== undefined ? ` · repris (avant : ${cr.avant}/10)` : ''}</summary>${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
+      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary>Banal ${cr.banal}/10${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}</summary>${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
       const why = fb.verdict ? `<input class="f reason" data-reason value="${esc(fb.reason || '')}" placeholder="${fb.verdict === 'keep' ? 'Pourquoi tu la gardes' : 'Pourquoi tu la rejettes'}, en une phrase (nourrit ton goût sur ce projet)">` : '';
       const lib = fb.verdict === 'keep' ? `<div class="libsave"><select class="f" data-lib-family>${fams.map(f => `<option value="${esc(f.id)}" ${fam?.id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select><button class="btn sm ghost" data-lib>Ajouter à la bibliothèque</button></div>` : '';
       const reading = rd ? `<div class="reading">${tags}<b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
@@ -387,7 +433,7 @@ const pages = {
       form +
       `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ ${esc(labelOf(g.final.file.replace(/\.html$/, '')))}</span>` : '<span class="pill wip">à choisir</span>'}</div>
         <div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.proposals.length} prop.${v.adopted ? ` · ✓ ${esc(labelOf(v.adopted.replace(/\.html$/, '')))}` : ''}${v.kept.length ? ` · ${v.kept.length} gardée${v.kept.length > 1 ? 's' : ''}` : ''}${v.rejected.length ? ` · ${v.rejected.length} rejetée${v.rejected.length > 1 ? 's' : ''}` : ''}</div></button>`).join('')}</div></div>`).join('')}</div>` +
-      decision(d, cur, keys, fbOf) +
+      decision(d, cur, keys, fbOf) + iterations(d, cur, keys, fbOf) +
       (cur.cost || cur.divergence ? `<div class="m" style="margin:8px 0">${cur.cost ? `Coût réel : ${usd(cur.cost.usd)}${cur.estimate?.max != null ? ` (estimé ${usd(cur.estimate.min)} à ${usd(cur.estimate.max)})` : ''} · ${cur.cost.calls} appels` : ''}${cur.divergence ? ` · divergence vérifiée : similarité max ${Math.max(0, ...(cur.divergence.pairs || []).map(x => x.similarite))}/10${cur.divergence.reprises?.length ? `, ${cur.divergence.reprises.length} rendu(s) refait(s)` : ''}` : ''}</div>` : '') +
       `<div class="vtools"><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` +
       `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
@@ -628,6 +674,11 @@ document.addEventListener('click', async e => {
     catch (err) { toast(err.message, true); }
     return;
   }
+  const bu = t.closest('[data-bank-use]');
+  if (bu) { try { const r = await api('/api/bank/use', { method: 'POST', body: { ids: [bu.dataset.bankUse] } }); toast(r.added.length ? 'Ajouté au moodboard de ce projet' : 'Déjà dans le moodboard'); await load(); } catch (err) { toast(err.message, true); } return; }
+  const bvd = t.closest('[data-bank-verdict]');
+  if (bvd) { try { await api('/api/bank/site', { method: 'POST', body: { id: bvd.dataset.bankVerdict, verdict: bvd.dataset.v } }); await load(); } catch (err) { toast(err.message, true); } return; }
+  if (t.closest('[data-bank-rejected]')) { state.bankRejected = t.closest('[data-bank-rejected]').checked; return render(); }
   const lu = t.closest('[data-lib-use]');
   if (lu) { try { const r = await api('/api/library/use', { method: 'POST', body: { family: lu.dataset.libUse } }); toast(`${r.added.length} référence(s) ajoutée(s) au moodboard`); } catch (err) { toast(err.message, true); } return; }
   if (card && t.closest('[data-adopt]')) {
@@ -658,6 +709,7 @@ document.addEventListener('focusout', e => {
 
 document.addEventListener('input', e => {
   if (e.target.id === 'manual-url') state.manualUrl = e.target.value;
+  if (e.target.id === 'bank-q') { state.bankQ = e.target.value; render(); const q = $('#bank-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   if (e.target.closest?.('#cmp-form') && e.target.name === 'task') { state.task = e.target.value; refreshEstimate(600); }
 });
 
@@ -694,6 +746,13 @@ document.addEventListener('submit', async e => {
     const capture = { auto: 'auto', 1: true, 0: false }[fd.get('capture')];
     e.target.reset();
     importUrls(urls, { capture, tags });
+  }
+  if (e.target.id === 'iter-form') {
+    const feedback = String(fd.get('feedback') || '').trim();
+    if (!feedback) return toast('Dis ce qui doit changer', true);
+    state.running = true; state.log = ['Itération…']; render();
+    try { await api('/api/iterate', { method: 'POST', body: { version: state.version, from: fd.get('from'), feedback } }); }
+    catch (err) { state.running = false; toast(err.message, true); render(); }
   }
   if (e.target.id === 'fuse-form') {
     state.running = true; state.log = ['Fusion…']; render();

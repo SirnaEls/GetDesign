@@ -346,3 +346,30 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .decision { padding: 12px 14px; display: grid; gap: 6px; font-size: 13px; margin-bottom: 10px; }
 .vtools { display: flex; justify-content: flex-end; margin-bottom: 8px; font-size: 13px; }
 .kit-wrap > summary { cursor: pointer; list-style: none; }
+
+/* Itérations */
+.iter { margin: 12px 0; display: grid; gap: 10px; padding: 14px 16px; }
+.iter-h { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.iter-line { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding-bottom: 2px; }
+.iter-arrow { color: var(--st-ink-3); flex: none; }
+.iter-form { display: grid; gap: 8px; }
+.iter-f { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+/* Banque */
+.bank-tools { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; padding: 10px 12px; }
+.bank-tools .f { flex: 1; }
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
+.bsite { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+.bsite.rejected { opacity: .5; }
+.bsite-hero { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--st-sunken); }
+.bsite-b { padding: 12px 14px; display: grid; gap: 8px; }
+.bsite-t { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.bsite-t .tag { margin: 0; }
+.bsite-why { font-size: 13px; }
+.bsite-f { display: flex; gap: 6px; flex-wrap: wrap; }
+.fiche { white-space: pre-wrap; font: 11px/1.5 var(--st-mono); color: var(--st-ink-2, inherit); margin: 6px 0; }
+.bshots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.bshots img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 3px; }
+.bitem { display: grid; grid-template-columns: 96px 1fr; gap: 10px; border-top: 1px solid var(--st-line, rgba(0,0,0,.08)); padding-top: 8px; font-size: 13px; }
+.bitem img { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; object-position: top; border-radius: 4px; }
+.bitem .tag { margin: 0; }

@@ -1,0 +1,23 @@
+---
+name: design-concept
+description: Pose le concept du produit avant toute recherche visuelle — l'idée, le territoire, le moment signature, la version à battre (ce qu'un simple prompt donnerait) et les qualités à chercher dans les références. À utiliser après le brief et avant /design-research, ou quand les propositions sont propres mais banales.
+---
+
+# Concept
+
+Une interface qu'on retient part d'une idée, pas d'une liste d'écrans. Sans concept, la recherche copie la catégorie (les concurrents, eux-mêmes moyens) et le rendu ressemble à ce que n'importe quel LLM ferait en un prompt. Ce skill écrit `design/concept.md`. Il ne choisit ni couleurs, ni polices, ni famille de style : ça, ce sont les directions qui l'interprètent ensuite.
+
+## Étapes
+1. Lis `design/brief.md`, `vision.md`, `parcours.md`, `cahier-des-charges.md`, `rules.md` et, s'il existe, `taste.md`. Si le brief est vide, propose d'abord `/design-brief`.
+2. **Écris la version à battre, en premier.** Décris précisément l'interface qu'un LLM produirait avec un simple prompt (« fais-moi une app de … soignée ») : fond, structure de l'accueil, composants, accent, typo, navigation, clichés du secteur. Sois concret et honnête : c'est le plancher, et tout ce qui lui ressemble sera refusé par le critique.
+3. **Cherche 3 territoires** très différents (un objet, un lieu, un geste, une matière, une époque, un rituel, une pratique artistique) qui pourraient porter le produit. Pour chacun, une phrase : ce qu'il raconte, ce qu'il donnerait à l'écran. Garde le plus fort et le plus juste pour la cible (pas le plus spectaculaire), et dis à l'utilisateur lequel tu as retenu et pourquoi, en une ligne chacun. Il peut te réorienter ; ne l'attends pas pour continuer.
+4. **Le moment signature** : un instant précis du parcours où l'utilisateur se dit « ah » (le premier son, la fin d'une sourate, l'ouverture de l'app la nuit…). Décris ce qui se passe à l'écran, combien de temps, et ce qu'on ressent. Il doit être réalisable en HTML, CSS et un peu de JS.
+5. **Les qualités à chercher** : 8 à 12 qualités et techniques visuelles, pas des catégories de produit (« typographie monumentale qui laisse respirer », « défilement lent qui révèle », « matière papier, grain », « une seule lumière dans le noir », « interface qui s'efface pendant l'écoute »). C'est avec elles que `/design-research` cherchera hors catégorie.
+6. **Ce qu'on s'interdit** : clichés du secteur, tics d'IA (dégradé violet, cartes arrondies partout, glassmorphism décoratif, emoji en icônes…), solutions de facilité propres à ce produit.
+7. Écris `design/concept.md` (garde ses titres de section), puis résume à l'utilisateur en 4 lignes : l'idée, le territoire, le moment signature, la version à battre. Propose `/design-research`.
+
+## Règles
+- Une idée tient en une phrase. Si elle en demande trois, elle n'est pas encore trouvée.
+- Le concept sert le produit et sa cible : une app de prière, de finance ou de jeu n'appelle pas le même risque. Audacieux ne veut pas dire décoratif.
+- Pas de nom de marque à imiter dans le concept : il tirerait toutes les directions vers le même look.
+- Si `vision.md` contient déjà une direction retenue, le concept peut la confirmer ou la questionner : dis-le explicitement, ne l'écrase pas en silence.

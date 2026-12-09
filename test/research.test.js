@@ -69,6 +69,10 @@ test('audit : un moodboard de pages d\'accueil sans patterns est refusé, un moo
   ] });
   mkdirSync(join(dir, 'assets'), { recursive: true });
   writeFileSync(join(dir, 'assets', 'assets.json'), JSON.stringify({ assets: [{ id: 'm', file: 'm.jpg', role: 'photo récitateur' }] }));
+  writeFileSync(join(dir, 'concept.md'), '# Concept\n\n## L\'idée en une phrase\nUne voix dans une pièce silencieuse.\n\n## Le moment signature\nLe premier son : la page s\'éteint autour du nom.\n');
+  const O = 'Titre 180 px interligne 0.85 → le silence devient forme → nom de sourate monumental';
+  const d0 = JSON.parse(readFileSync(join(dir, 'moodboard', 'refs.json'), 'utf8'));
+  writeRefs(dir, { refs: [...d0.refs, ...[1, 2, 3, 4].map(n => ({ id: 'o' + n, title: 'Studio ' + n, kind: 'site', product: 'Studio ' + n, verdict: 'keep', circle: 'hors-categorie', patterns: [O] }))] });
   a = auditResearch(dir);
   assert.deepEqual(a.issues, [], a.issues.join('\n'));
   assert.ok(a.ok);

@@ -77,6 +77,8 @@ test('critique : le rendu est jugé à côté des références de niveau, note r
     assert.match(call.prompt, /Références de niveau/); assert.match(call.prompt, /Erased Tapes/);
     const meta = JSON.parse(readFileSync(join(p.dir, 'meta.json'), 'utf8'));
     assert.equal(meta.critic['claude-1'].banal, 1);
+    assert.deepEqual(meta.critic['claude-1'].domainesFaibles, ['typographie'], 'domaines faibles gardés pour choisir le savoir-faire');
+    assert.deepEqual(meta.critiqueLog.at(-1).domaines, ['typographie']);
   } finally { await f.close(); }
 });
 

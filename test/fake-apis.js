@@ -21,7 +21,7 @@ export async function fakeApis({ claudeBroken = false, banal = {}, families = {}
     if (step === 'critic') {
       const who = ['claude', 'gpt', 'gemini'].find(q => new RegExp(`<p>${q}`).test(prompt)) || 'x';
       const retried = /<p>\w+ v2/.test(prompt);
-      return '```json\n' + JSON.stringify({ banal: retried ? 2 : banal[who] ?? 1, signes: ['hero : gabarit'], ce_qui_est_propre: 'la liste', correctif: 'assumer la liste' }) + '\n```';
+      return '```json\n' + JSON.stringify({ banal: retried ? 2 : banal[who] ?? 1, signes: ['hero : gabarit'], ce_qui_est_propre: 'la liste', correctif: 'assumer la liste', domaines_faibles: ['typographie', 'inconnu'] }) + '\n```';
     }
     if (step === 'critique') return '## Propositions\nGPT 7/10\n```html\n<p>ne doit pas rester</p>\n```';
     if (step === 'fuse') return '```html\n<!doctype html><p>fusion choisie</p>\n```';

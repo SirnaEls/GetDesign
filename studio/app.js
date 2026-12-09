@@ -21,9 +21,9 @@ const NAV = [
   { id: 'accueil', items: [['projet', 'Accueil']] },
   { id: 'concept', step: 1, title: 'Concept', items: [['vision', 'Vision & concept']] },
   { id: 'refs', step: 2, title: 'Références', items: [['moodboard', 'Moodboard'], ['importer', 'Ajouter des liens']] },
-  { id: 'ecrans', step: 3, title: 'Directions & écrans', items: [['versions', 'Propositions'], ['gout', 'Goût & familles'], ['banc', 'Banc d\'essai']] },
-  { id: 'ds', step: 4, title: 'Design system', items: [['couleurs', 'Couleurs'], ['typo', 'Typographie'], ['marque', 'Marque'], ['composants', 'Composants'], ['regles', 'Règles']] },
-  { id: 'commun', shared: true, title: 'Partagé entre projets', items: [['banque', 'Banque de références']] },
+  { id: 'ecrans', step: 3, title: 'Écrans', items: [['versions', 'Propositions'], ['gout', 'Ton goût'], ['banc', 'Banc d\'essai']] },
+  { id: 'ds', step: 4, title: 'Design system', items: [['couleurs', 'Couleurs'], ['typo', 'Typographie'], ['composants', 'Composants'], ['marque', 'Marque'], ['regles', 'Règles']] },
+  { id: 'commun', shared: true, title: 'Banque de références', items: [['banque', 'Banque de références']] },
 ];
 const ROUTES = NAV.flatMap(g => g.items);
 const groupOf = r => NAV.find(g => g.items.some(([k]) => k === r));
@@ -101,7 +101,8 @@ function groupEntries(tree, path = []) {
 
 /* ---------- Pages ---------- */
 const kicker = () => { const g = groupOf(route()); return g?.step ? `<div class="kicker">Étape ${g.step} · ${esc(g.title)}</div>` : g?.shared ? `<div class="kicker">${esc(g.title)}</div>` : ''; };
-const head = (title, sub, right = '') => `<div class="page-head"><div>${kicker()}<h1 class="page">${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>${right}</div>`;
+const subtabs = () => { const g = groupOf(route()); return g && g.items.length > 1 ? `<nav class="subtabs" aria-label="${esc(g.title)}">${g.items.map(([k, l]) => `<a href="#${k}" class="${k === route() ? 'on' : ''}">${esc(l)}</a>`).join('')}</nav>` : ''; };
+const head = (title, sub, right = '') => subtabs() + `<div class="page-head"><div>${kicker()}<h1 class="page">${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>${right}</div>`;
 
 // Bandeau : d'où viennent les couleurs, la typo et les composants affichés.
 const directionBanner = d => {
@@ -186,7 +187,7 @@ function iterations(d, cur, keys, fbOf) {
   if (!base) return '';
   const next = Math.max(1, ...its.map(i => i.n || 1)) + 1;
   return `<div class="panel iter">
-    <div class="iter-h"><span class="label">Itérer</span><span class="m">${its.length ? `Ton retour part de <b>v${its.at(-1).n}</b>, la version actuelle, et donne v${next}. L'historique des passes est sur la carte.` : 'On affine la direction choisie : chaque retour donne une version de plus, qui garde tout le reste.'}</span></div>
+    <div class="iter-h"><span class="label">Améliorer</span><span class="m">${its.length ? `Ton retour part de <b>v${its.at(-1).n}</b>, la version actuelle, et donne v${next}. L'historique des passes est sur la carte.` : 'On affine la direction choisie : chaque retour donne une version de plus, qui garde tout le reste.'}</span></div>
     <form id="iter-form" class="iter-form"><input type="hidden" name="from" value="${esc(base)}">
       <textarea class="f" name="feedback" rows="2" placeholder="Ton retour sur ${esc(its.length ? `v${its.at(-1).n}` : 'v1')} : ce qui doit changer, précisément (ex : le nom de la sourate deux fois plus grand, moins de gris, le lecteur toujours visible)"></textarea>
       <div class="iter-f"><span class="m">Ou dans Claude Code : <code>/design-iterate</code> (sans coût d'API)</span><button class="btn primary" ${state.running ? 'disabled' : ''}>Itérer → v${next}</button></div></form>
@@ -264,27 +265,21 @@ const pages = {
       const [cls, label] = STATUS[s.status];
       const f = s.final;
       return `<a class="panel pscreen" href="#versions" data-goto-screen="${esc(s.screen)}">
-        ${f?.png ? `<img src="${B}/design/${esc(f.png)}?v=${state.stamp}" alt="" loading="lazy">` : `<div class="pscreen-ph">${s.versions.length ? `${s.versions.length} comparaison${s.versions.length > 1 ? 's' : ''}` : 'rien encore'}</div>`}
+        ${f?.png ? `<img src="${B}/design/${esc(f.png)}?v=${state.stamp}" alt="" loading="lazy">` : `<div class="pscreen-ph">${s.versions.length ? `${s.versions.length} proposition${s.versions.length > 1 ? 's' : ''} en cours` : 'rien encore'}</div>`}
         <div class="pscreen-b"><div class="pscreen-t"><b>${esc(s.screen)}</b><span class="pill ${cls}">${label}</span></div>
         ${f ? `<div class="m">${esc(labelOf(f.file.replace(/\.html$/, '')))}${f.reading?.nom ? ` · « ${esc(f.reading.nom)} »` : ''}${f.reading?.famille ? ` · ${esc(f.reading.famille)}` : ''}</div>${f.reason ? `<div class="pscreen-r">${esc(f.reason)}</div>` : ''}` : ''}</div></a>`;
     };
     return head(esc(p.name || 'Projet'), p.vision ? esc(p.vision) : 'Remplis la vision avec <code>/design-brief</code>.') + homeTop(d) +
-      `<h2 class="sec">Où en est le projet</h2><div class="pgrid">
-        <section class="panel pcard"><span class="label">Direction retenue</span>
-          ${dir ? `<div class="pdir"><b>${esc(dir.nom || dir.file)}</b>${dir.familleNom ? ` <span class="tag">${esc(dir.familleNom)}</span>` : ''}<div class="m">${esc(dir.these || '')}</div><div class="m">Depuis l'écran ${esc(dir.screen)} · <a href="#versions" data-version-link="${esc(dir.version)}">voir la version</a></div></div>`
-            : `<div class="m">${p.tokensDefault ? 'Aucune : couleurs et typo sont encore celles par défaut.' : 'Tokens définis à la main (pas depuis une proposition).'}</div>`}
-          <div class="pal big">${(p.palette || []).map(c => `<span class="cs" style="background:${esc(c.hex)};flex:1" title="${esc(c.name)} ${esc(c.hex)}"></span>`).join('')}</div>
-          <div class="pfonts">${Object.entries(p.fonts || {}).map(([k, f]) => `<div><span class="label">${esc(k)}</span><div style="font-family:var(--font-${esc(k)});font-size:22px">${esc(f)}</div></div>`).join('')}</div>
-          <div class="m"><a href="#couleurs">Couleurs</a> · <a href="#typo">Typographie</a> · <a href="#composants">Composants${p.components?.length ? ` (${p.components.length})` : ''}</a></div>
-        </section>
-        <section class="panel pcard"><span class="label">Reste à décider</span>
-          ${(p.todo || []).length ? `<ul class="ptodo">${p.todo.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<div class="m">Rien : chaque écran a son choix final.</div>'}
-        </section>
-      </div>
-      <h2 class="sec">Écrans <small>${(p.screens || []).filter(s => s.status === 'choisi').length}/${(p.screens || []).length} choisis</small></h2>
-      ${(p.screens || []).length ? `<div class="pscreens">${p.screens.map(screen).join('')}</div>` : '<div class="empty">Liste les écrans dans <code>parcours.md</code> (ou <code>design.config.json → screens</code>), puis compare-les un par un.</div>'}
-      <h2 class="sec">Références clés <small>moodboard</small></h2>
-      ${(p.keyRefs || []).length ? `<div class="prefs">${p.keyRefs.map(r => `<button class="panel pref" data-ref="${esc(r.id)}">${r.image ? `<img src="${B}/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="" loading="lazy">` : ''}<div class="pref-b"><b>${esc(r.title || '')}</b><div class="m">${esc([r.product, r.screen].filter(Boolean).join(' · '))}</div><div class="pref-p">${esc(r.pattern)}</div></div></button>`).join('')}</div>` : '<div class="empty">Pas encore de références avec des patterns extraits.</div>'}`;
+      `<h2 class="sec">Écrans <small>${(p.screens || []).filter(s => s.status === 'choisi').length}/${(p.screens || []).length} choisis</small></h2>
+      ${(p.screens || []).length ? `<div class="pscreens">${p.screens.map(screen).join('')}</div>` : '<div class="empty">Liste les écrans dans <code>parcours.md</code>, puis lance <code>/design-craft</code> écran par écran.</div>'}
+      <h2 class="sec">Direction retenue</h2>
+      <section class="panel pcard pdir-row">
+        <div>${dir ? `<div class="pdir"><b>${esc(dir.nom || dir.file)}</b>${dir.familleNom ? ` <span class="tag">${esc(dir.familleNom)}</span>` : ''}<div class="m">${esc(dir.these || '')}</div><div class="m">Depuis l'écran ${esc(dir.screen)} · <a href="#versions" data-version-link="${esc(dir.version)}">voir la proposition</a></div></div>`
+          : `<div class="m">${p.tokensDefault ? 'Aucune pour l\'instant : couleurs et typo sont encore celles par défaut. Elle viendra de la proposition que tu choisis.' : 'Tokens définis à la main.'}</div>`}
+          <div class="m" style="margin-top:8px"><a href="#couleurs">Ouvrir le design system →</a></div></div>
+        <div><div class="pal big">${(p.palette || []).map(c => `<span class="cs" style="background:${esc(c.hex)};flex:1" title="${esc(c.name)} ${esc(c.hex)}"></span>`).join('')}</div>
+          <div class="pfonts">${Object.entries(p.fonts || {}).map(([k, f]) => `<div><span class="label">${esc(k)}</span><div style="font-family:var(--font-${esc(k)});font-size:20px">${esc(f)}</div></div>`).join('')}</div></div>
+      </section>`;
   },
 
   vision(d) {
@@ -310,7 +305,7 @@ const pages = {
           ${(r.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${r.source ? `<span class="tag">${esc(r.source)}</span>` : ''}
         </div></button>`;
     const analysis = d.moodboardAnalysis.replace(/<!--[\s\S]*?-->/g, '').trim();
-    return head('Moodboard', 'Dépose des captures, colle une image avec ⌘V, ou importe un lien (image, titre et couleurs récupérés). Plusieurs liens d\'un coup : <a href="#importer">Ajouter des liens</a>. Puis demande à Claude <code>/design-moodboard</code> pour analyser.', `<span class="label">${refs.length} référence${refs.length > 1 ? 's' : ''}</span>`) +
+    return head('Moodboard', 'Les références de ce projet. <code>/design-research</code> les trouve seul ; tu peux aussi glisser une capture ou coller un lien.', `<span class="label">${refs.length} référence${refs.length > 1 ? 's' : ''}</span>`) +
       `<div class="drop" id="drop">
         <div><div class="drop-t">Glisse des images ici</div><div class="drop-s">PNG, JPG, WebP, GIF, SVG · ou colle depuis le presse-papiers</div></div>
         <form id="link-form"><input class="f" name="url" type="url" placeholder="https://dribbble.com/shots/…" style="width:320px" required><button class="btn">Importer le lien</button></form>
@@ -477,7 +472,8 @@ const pages = {
         ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}
       </form>`;
     const vs = d.versions;
-    if (!vs.length) return head('Propositions', 'Gemini propose plusieurs directions vraiment différentes à partir du même contexte : chacune écrit sa lecture, en s\'écartant des précédentes, puis la rend.') + form + `<div class="empty" style="margin-top:18px">Aucune version. Lance une comparaison ci-dessus, ou depuis Claude Code avec <code>/design-compare</code>.</div>`;
+    const more = (extra = '') => `<details class="panel more" ${state.running || state.log.length ? 'open' : ''}><summary><b>Plus d'options</b> <span class="m">explorer une direction alternative avec Gemini${extra}</span></summary>${form.replace('class="panel cmp"', 'class="cmp"')}</details>`;
+    if (!vs.length) return head('Propositions', 'Les directions rendues pour chaque écran de ton parcours.') + `<div class="empty" style="margin:4px 0 18px">Aucune proposition pour l'instant. Dans Claude Code : <code>/design-craft</code>. Elle arrivera ici toute seule.</div>` + more();
     const cur = (state.follow ? vs[0] : vs.find(v => v.id === state.version)) || vs[0]; state.version = cur.id;
     const order = [...(cur.order || []), 'claude', 'gpt', 'gemini', 'fusion'];
     const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...Object.keys(cur.status || {}).filter(k => k !== 'critique'), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
@@ -519,24 +515,26 @@ const pages = {
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
           <a class="btn sm ghost" href="${B}/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank" data-open-vp title="Ouvrir dans un onglet (en mode Mobile : une fenêtre de téléphone)">↗</a></div></div>
         ${lineageBlock(cur, k, lin)}${reading}${critic}${body}${frames}
-        <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
-          <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
+        ${grid.length < 2 && !state.focus ? '' : `<div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
+          <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>`}${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
     };
-    return head('Propositions', 'Chaque direction rend sa propre lecture du contexte. Garde ou rejette chaque proposition, commente, puis fusionne seulement ce que tu as choisi. Claude Code lit tes retours dans <code>meta.json</code>.',
-      `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
-      form +
-      `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ ${esc(labelOf(g.final.file.replace(/\.html$/, '')))}</span>` : '<span class="pill wip">à choisir</span>'}</div>
-        <div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.proposals.length} prop.${v.adopted ? ` · ✓ ${esc(labelOf(v.adopted.replace(/\.html$/, '')))}` : ''}${v.kept.length ? ` · ${v.kept.length} gardée${v.kept.length > 1 ? 's' : ''}` : ''}${v.rejected.length ? ` · ${v.rejected.length} rejetée${v.rejected.length > 1 ? 's' : ''}` : ''}</div></button>`).join('')}</div></div>`).join('')}</div>` +
-      decision(d, cur, keys, fbOf) + iterations(d, cur, keys, fbOf) +
-      (cur.cost || cur.divergence ? `<div class="m" style="margin:8px 0">${cur.cost ? `Coût réel : ${usd(cur.cost.usd)}${cur.estimate?.max != null ? ` (estimé ${usd(cur.estimate.min)} à ${usd(cur.estimate.max)})` : ''} · ${cur.cost.calls} appels` : ''}${cur.divergence ? ` · divergence vérifiée : similarité max ${Math.max(0, ...(cur.divergence.pairs || []).map(x => x.similarite))}/10${cur.divergence.reprises?.length ? `, ${cur.divergence.reprises.length} rendu(s) refait(s)` : ''}` : ''}</div>` : '') +
-      `<div class="vtools"><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` +
-      `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
-      `<form class="panel cmp fuse" id="fuse-form"><div class="cmp-row"><div style="flex:1;display:grid;gap:8px">
-        <span class="label">Fusionner ce que tu as choisi</span>
+    const fuse = `<form class="cmp fuse" id="fuse-form"><div class="cmp-row"><div style="flex:1;display:grid;gap:8px">
+        <span class="label">Fusionner ce que tu as gardé</span>
         <input class="f" name="keep" placeholder="Axe par axe, ex : structure:gemini-1, palette:gemini-3, typo:gemini-2 (vide : les propositions « Garder »)">
         <input class="f" name="note" placeholder="Consigne en plus (facultatif)"></div>
-        <button class="btn primary" ${state.running ? 'disabled' : ''}>Fusionner</button></div></form>` +
-      (cur.judge ? `<article class="panel judge md"><div class="doc-meta"><span class="label">Critique du juge</span><code>judge.md</code></div>${md(cur.judge)}</article>` : '');
+        <button class="btn primary" ${state.running ? 'disabled' : ''}>Fusionner</button></div></form>`;
+    const costLine = cur.cost || cur.divergence ? `<div class="m" style="margin:8px 0">${cur.cost ? `Coût réel : ${usd(cur.cost.usd)}${cur.estimate?.max != null ? ` (estimé ${usd(cur.estimate.min)} à ${usd(cur.estimate.max)})` : ''} · ${cur.cost.calls} appels` : ''}${cur.divergence ? ` · divergence vérifiée : similarité max ${Math.max(0, ...(cur.divergence.pairs || []).map(x => x.similarite))}/10` : ''}</div>` : '';
+    const many = grid.length > 1;
+    return head('Propositions', 'Pour chaque écran : regarde la version actuelle, donne ton retour pour l\'améliorer, puis choisis-la.',
+      `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
+      `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"${g.versions.length === 1 ? ` data-version="${esc(g.versions[0].id)}" role="button" tabindex="0"` : ''}><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ choisi</span>` : '<span class="pill wip">à choisir</span>'}</div>
+        ${g.versions.length > 1 ? `<div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))}</div></button>`).join('')}</div>` : ''}</div>`).join('')}</div>` +
+      (many || cur.adopted ? decision(d, cur, keys, fbOf) : '') +
+      (many ? `<div class="vtools"><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` : '') +
+      `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
+      iterations(d, cur, keys, fbOf) +
+      (cur.judge ? `<details class="panel judge md"><summary><span class="label">Critique du juge</span></summary>${md(cur.judge)}</details>` : '') +
+      more(many ? ', fusionner des propositions' : '') .replace('</details>', (many ? fuse : '') + costLine + '</details>');
   },
 
   banc(d) {
@@ -570,7 +568,7 @@ const pages = {
   gout(d) {
     const lib = d.library || { families: [], refs: [] };
     const byFam = f => lib.refs.filter(r => r.family === f.id);
-    return head('Goût & familles', `Le goût appris reste propre à ce projet (<code>design/taste.md</code>, ${d.taste?.count || 0} verdict${(d.taste?.count || 0) > 1 ? 's' : ''}). Les familles de design et leurs références validées sont partagées entre tes projets (<code>${esc(lib.home)}</code>).`) +
+    return head('Ton goût', `Le goût appris reste propre à ce projet (<code>design/taste.md</code>, ${d.taste?.count || 0} verdict${(d.taste?.count || 0) > 1 ? 's' : ''}). Les familles de design et leurs références validées sont partagées entre tes projets (<code>${esc(lib.home)}</code>).`) +
       `<article class="panel doc md">${d.taste?.md ? md(d.taste.md) : '<p>Rien encore : garde ou rejette des propositions (étape 3, Propositions), avec une phrase de raison.</p>'}</article>` +
       `<h2 class="sec">Familles de design</h2><p class="page-sub">Chaque lecture choisit librement sa famille ; ses règles ne servent qu'ensuite, comme garde-fous du rendu. Ajoute ou modifie une famille avec <code>getdesign library family &lt;nom&gt;</code>.</p>` +
       `<div class="fam-grid">${lib.families.map(f => `<details class="panel fam"><summary><b>${esc(f.name)}</b>${f.custom ? ' <span class="tag">à toi</span>' : ''} <span class="m">${byFam(f).length} réf.</span><div class="m">${esc(f.resume)}</div></summary><div class="md">${md(f.body)}</div>
@@ -600,10 +598,12 @@ function render() {
   document.title = `${state.current?.name || d.config.name || 'Design'} · getdesign Studio`;
   const counts = { banque: d.bank?.kept || 0, moodboard: (d.moodboard.refs || []).length, composants: d.components.length, versions: d.versions.length, banc: (d.bench?.list || []).length };
   const st = steps(d);
-  const link = ([k, l]) => `<a href="#${k}" class="${k === r ? 'on' : ''}"${k === r ? ' aria-current="page"' : ''}>${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</a>`;
-  $('#nav').innerHTML = NAV.map(g => g.title
-    ? `<div class="nav-g${g.shared ? ' shared' : ''}"><div class="nav-h">${g.step ? `<span class="nav-n ${st[g.id]?.state || ''}" title="${esc(st[g.id]?.label || '')}">${st[g.id]?.state === 'done' ? '✓' : g.step}</span>` : ''}${esc(g.title)}</div>${g.items.map(link).join('')}</div>`
-    : `<div class="nav-g">${g.items.map(link).join('')}</div>`).join('');
+  const cur = groupOf(r);
+  $('#nav').innerHTML = NAV.map(g => {
+    const on = g === cur, n = g.id === 'commun' ? counts.banque : g.id === 'refs' ? counts.moodboard : g.id === 'ecrans' ? counts.versions : 0;
+    const mark = g.step ? `<span class="nav-n ${st[g.id]?.state || ''}" title="${esc(st[g.id]?.label || '')}">${st[g.id]?.state === 'done' ? '✓' : g.step}</span>` : '';
+    return `${g.shared ? '<div class="nav-sep">Partagée entre tes projets</div>' : ''}<a href="#${g.items[0][0]}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}><span class="nav-l">${mark}${esc(g.title || g.items[0][1])}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`;
+  }).join('');
   const y = scrollY;
   $('#main').innerHTML = pages[r](d);
   $('#main').dataset.page = r;
@@ -697,11 +697,10 @@ async function addFiles(files) {
 
 function auditPanel(a) {
   if (!a || !a.total) return '';
-  return `<div class="panel audit ${a.ok ? 'ok' : ''}"><div class="audit-h"><b>${a.ok ? '✓ Recherche suffisante' : 'Recherche trop mince : les propositions seront génériques'}</b>
-    <span class="label">${a.keep} retenues · ${a.products.length} apps · ${a.assets} image${a.assets > 1 ? 's' : ''} de contenu</span></div>
+  if (a.ok) return `<div class="panel audit ok"><div class="audit-h"><b>✓ Recherche suffisante</b><span class="label">${a.keep} retenues · ${a.products.length} apps</span></div></div>`;
+  return `<details class="panel audit"><summary class="audit-h"><b>Recherche encore trop mince</b> <span class="m">${a.issues.length} point${a.issues.length > 1 ? 's' : ''} à combler · lance <code>/design-research</code></span></summary>
     ${a.screens.length ? `<div class="audit-s">${a.screens.map(s => `<span class="tag ${s.refs ? '' : 'avoid'}">${esc(s.name)} · ${s.refs}</span>`).join('')}</div>` : ''}
-    ${a.issues.length ? `<ul>${a.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-    ${!a.ok ? `<div class="hint">Demande à Claude <code>/design-research</code> : il cherche des écrans d'apps comparables et extrait les patterns, jusqu'à ce que <code>getdesign research</code> passe.</div>` : ''}</div>`;
+    ${a.issues.length ? `<ul>${a.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</details>`;
 }
 
 function openRef(id) {

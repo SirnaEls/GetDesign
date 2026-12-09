@@ -144,7 +144,8 @@ test('Studio multi-projets : chaque projet ne voit que son dossier (API, fichier
     for (let i = 0; i < 40 && !lb.events.some(e => e.event === 'change'); i++) await new Promise(ok => setTimeout(ok, 50));
     await new Promise(ok => setTimeout(ok, 300));
     assert.ok(lb.events.some(e => e.event === 'change'), 'Beta prévenu');
-    assert.deepEqual(la.events.filter(e => e.event === 'change'), [], 'Alpha pas prévenu');
+    // (sur macOS, les écritures de build/ d'Alpha à son ouverture peuvent arriver en retard : on ne regarde que le moodboard)
+    assert.deepEqual(la.events.filter(e => e.event === 'change' && e.data.files.some(f => f.startsWith('moodboard'))), [], 'Alpha pas prévenu');
     la.close(); lb.close();
 
     // Projet inconnu : erreur claire, pas de repli silencieux sur un autre projet
@@ -197,8 +198,13 @@ test('Studio : ajout d\'un projet depuis le Studio (dossier existant, ou install
     assert.equal(r.status, 400);
 
     // Navigation dans les dossiers : les apps qui ont déjà design/ sont signalées
-    const br = await (await fetch(`${base}/api/browse?path=${encodeURIComponent(dirname(dirname(existing)))}`)).json();
-    assert.ok(br.dirs.some(d => d.hasDesign && d.path === dirname(existing)));
+    // (dossier parent dédié : le dossier temporaire du système peut contenir des milliers d'entrées)
+    const parent = mkdtempSync(join(tmpdir(), 'browse-'));
+    mkdirSync(join(parent, 'mon-app', 'design'), { recursive: true });
+    writeFileSync(join(parent, 'mon-app', 'design', 'tokens.json'), '{}');
+    mkdirSync(join(parent, 'autre'));
+    const br = await (await fetch(`${base}/api/browse?path=${encodeURIComponent(parent)}`)).json();
+    assert.deepEqual(br.dirs.map(d => [d.name, d.hasDesign]), [['mon-app', true], ['autre', false]]);
 
     // Renommer / retirer
     r = await fetch(`${base}/api/projects/${dlt.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Delta 2' }) });

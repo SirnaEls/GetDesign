@@ -429,3 +429,27 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .lin-v { font: 600 12px var(--st-mono); border: 1px solid var(--st-line-2); background: var(--st-panel); border-radius: 6px; padding: 2px 6px; cursor: pointer; }
 .lin-list li.last .lin-v { background: var(--st-ink); color: var(--st-bg); border-color: var(--st-ink); }
 .lin-cur { font-size: 11px; color: var(--st-ok); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }
+
+/* --- 2e passe : une entrée par étape, sous-onglets dans la page --- */
+#nav { gap: 2px; }
+#nav > a { padding: 8px 10px; font-size: 14px; }
+.nav-l { display: inline-flex; align-items: center; gap: 10px; }
+#nav > a:first-child .nav-l { padding-left: 30px; }
+.nav-sep { margin: 14px 10px 4px; padding-top: 14px; border-top: 1px solid var(--st-line); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--st-ink-3); }
+.subtabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--st-line); }
+.subtabs a { padding: 8px 12px; text-decoration: none; color: var(--st-ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subtabs a:hover { color: var(--st-ink); }
+.subtabs a.on { color: var(--st-ink); border-bottom-color: var(--st-ink); font-weight: 500; }
+details.more { margin-top: 24px; padding: 14px 16px; }
+details.more > summary { cursor: pointer; }
+details.more[open] > summary { margin-bottom: 12px; }
+details.more .cmp { padding: 0; border: 0; box-shadow: none; background: none; }
+details.more .fuse { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--st-line); }
+details.judge > summary, details.audit > summary { cursor: pointer; }
+details.audit > summary { list-style: revert; }
+.pdir-row { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; align-items: start; }
+.vscreen[role="button"] { cursor: pointer; }
+@media (max-width: 900px) { .pdir-row { grid-template-columns: 1fr; } #nav > a:first-child .nav-l { padding-left: 0; } .nav-sep { display: none; } }
+nav.subtabs { flex-direction: row; gap: 4px; }
+nav.subtabs a { display: block; border-radius: 0; box-shadow: none; background: none; padding: 8px 12px; }
+nav.subtabs a.on { background: none; box-shadow: none; }

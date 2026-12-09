@@ -269,3 +269,27 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .vcard.kept { outline: 2px solid var(--st-ok); }
 .btn.on { background: var(--st-line); }
 .fuse { margin-top: 14px; }
+
+/* Goût, critique visuelle, bibliothèque, banc d'essai */
+.tag.explore { color: var(--st-ok, #2f7d4f); }
+.critic { padding: 6px 12px; font-size: 12px; border-bottom: 1px solid var(--st-line); color: var(--st-ink-3); }
+.critic summary { cursor: pointer; }
+.critic.warn summary { color: var(--st-hot); font-weight: 600; }
+.critic div { margin-top: 4px; }
+.vcard-why { display: flex; gap: 8px; padding: 0 10px 10px; align-items: center; flex-wrap: wrap; }
+.vcard-why .reason { flex: 1; min-width: 220px; font-size: 13px; }
+.libsave { display: flex; gap: 6px; align-items: center; }
+.libsave select { width: auto; font-size: 12px; }
+.bench-score { display: flex; gap: 32px; padding: 14px 16px; margin-bottom: 14px; align-items: end; flex-wrap: wrap; }
+.bench-score .big { font-size: 32px; font-weight: 600; letter-spacing: -.02em; }
+.bench-score .m, .m { font-size: 12px; color: var(--st-ink-3); }
+.bgrid { display: grid; gap: 16px; margin-top: 16px; }
+.bsides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+.bside-h { font: 12px var(--st-mono); margin-bottom: 6px; }
+.vcard-why [data-bench-reason] { flex: 1; min-width: 200px; }
+.fam-grid { display: grid; gap: 10px; margin-top: 12px; }
+.fam summary { cursor: pointer; padding: 12px 14px; }
+.fam > .md, .fam > .lib-refs, .fam > .btn { margin: 0 14px 12px; }
+.lib-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.lib-ref { margin: 0; font-size: 12px; }
+.lib-ref img { width: 100%; aspect-ratio: 4/3; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--st-line); }

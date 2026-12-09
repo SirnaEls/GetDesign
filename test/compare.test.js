@@ -8,46 +8,7 @@ import { findBrowser } from '../lib/importer.js';
 import { decodePng } from '../lib/png.js';
 import { serve, sse, tempDesign, samplePng } from './helpers.js';
 
-// Système et prompt d'une requête, quel que soit le fournisseur.
-const sysOf = b => b.system || b.input?.[0]?.content || b.systemInstruction?.parts?.[0]?.text || '';
-const promptOf = b => JSON.stringify(b.messages || b.input?.slice(1) || b.contents);
-const reading = (nom, archetype, refs) => '```json\n' + JSON.stringify({ nom, these: 't', ancrages: refs.map(r => ({ reference: r, ce_que_j_en_prends: 'x' })), structure: { archetype, de_haut_en_bas: ['a'] }, signature: nom }) + '\n```';
-
-/** Fausses API : Claude et GPT lisent d'abord la même chose (GPT doit se corriger), Gemini diverge. */
-async function fakeApis({ claudeBroken = false } = {}) {
-  const calls = [];
-  const reply = (provider, e) => {
-    const sys = sysOf(e.body), prompt = promptOf(e.body);
-    const step = /Étape 1 sur 2/.test(sys) ? 'reading' : /CHOISIR/.test(sys) ? 'critique' : /combinaison qu'il a choisie/.test(sys) ? 'fuse' : 'render';
-    calls.push({ provider, step, prompt, sys });
-    if (step === 'reading') {
-      if (provider === 'gpt' && !/trop proche/.test(prompt)) return reading('Liste éditoriale', 'liste éditoriale', ['Overcast']);
-      return { claude: reading('Liste éditoriale', 'liste éditoriale', ['Overcast']), gpt: reading('Plein écran', 'portrait plein écran', ['Apple Music']), gemini: reading('Index', 'index alphabétique dense', ['Linear']) }[provider];
-    }
-    if (step === 'critique') return '## Propositions\nGPT 7/10\n```html\n<p>ne doit pas rester</p>\n```';
-    if (step === 'fuse') return '```html\n<!doctype html><p>fusion choisie</p>\n```';
-    return '```html\n<!doctype html><p>' + provider + '</p>\n```\nAjusté : rien.';
-  };
-  const api = await serve((req, e, res) => {
-    if (req.url.startsWith('/v1/messages')) {
-      if (claudeBroken) {
-        res.writeHead(404, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'model: claude-nope' } }));
-      }
-      return sse(res, [
-        { data: { type: 'content_block_delta', delta: { type: 'text_delta', text: reply('claude', e) } } },
-        { data: { type: 'message_delta', delta: { stop_reason: 'end_turn' } } },
-      ]);
-    }
-    if (req.url.startsWith('/v1/responses')) return sse(res, [
-      { data: { type: 'response.output_text.delta', delta: reply('gpt', e) } },
-      { data: { type: 'response.completed', response: { status: 'completed' } } },
-    ]);
-    return sse(res, [{ data: { candidates: [{ content: { parts: [{ text: reply('gemini', e) }] }, finishReason: 'STOP' }] } }]);
-  });
-  Object.assign(process.env, { ANTHROPIC_BASE_URL: api.url, OPENAI_BASE_URL: api.url, GEMINI_BASE_URL: api.url, ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'b', GEMINI_API_KEY: 'c' });
-  return { api, calls, close: async () => { await api.close(); for (const k of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'GEMINI_BASE_URL']) delete process.env[k]; } };
-}
+import { fakeApis, reading, sysOf } from './fake-apis.js';
 
 test('compare : lectures séquentielles qui divergent, rendus, critique sans fusion', async () => {
   const f = await fakeApis();

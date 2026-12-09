@@ -3,10 +3,15 @@
 Un design system de qualité qui vit **dans le repo** de ton app, que l'IA comprend et respecte pendant que tu continues à coder les features.
 
 - **`design/`** : brief, vision, cahier des charges, parcours, moodboard, tokens, règles anti-slop, composants, versions.
-- **7 skills Claude Code** que Claude charge selon le besoin.
+- **8 skills Claude Code** que Claude charge selon le besoin.
 - **Un Studio local** (`getdesign studio`) (`localhost:4321`, sans backend externe) qui se rafraîchit en live quand Claude modifie `design/`.
 - **Recherche de références en plusieurs passes** : des écrans d'apps comparables (pas des pages d'accueil), écran par écran du parcours, avec des patterns précis et transposables, du mouvement, de la typo et de vraies images de contenu. `getdesign research` refuse un moodboard trop mince.
 - **Comparaison multi-modèles divergente** : Claude, GPT et Gemini lisent le même contexte et chacun propose une lecture différente (structure, palette, typo), rendue en HTML et capturée. Le juge critique sans fusionner ; tu gardes ou rejettes, puis `getdesign fuse` combine seulement ce que tu as choisi.
+- **Plusieurs familles de design, pas un style unique** : minimal, éditorial, brutaliste, chaleureux, premium sombre, ludique, dense et technique, organique (et les tiennes). Chaque lecture choisit sa famille ; les règles de la famille servent de garde-fous au rendu.
+- **Goût appris, sans enfermement** : chaque Garder / Rejeter, avec une phrase de raison, nourrit `design/taste.md` (propre au projet, rangé par famille). Une des trois lectures l'ignore toujours pour explorer une autre famille.
+- **Bibliothèque partagée** (`~/.getdesign/library`) : écrans, patterns et palettes validés, rangés par famille et par écran, réutilisables d'un projet à l'autre.
+- **Critique visuelle avant présentation** : chaque proposition est jugée seule, contre sa propre lecture ; une proposition banale est refaite une fois, sans être rapprochée des autres.
+- **Banc d'essai à l'aveugle** : getdesign contre un prompt à froid, même modèle, vote sans connaître l'origine, score cumulé.
 - **Import de références** : un lien Behance, Dribbble, Mobbin, Godly ou de n'importe quel site devient une entrée du moodboard avec image, titre et couleurs dominantes.
 - **L'app consomme les mêmes tokens** : `design/build/tokens.css`, `tailwind.css` (Tailwind v4) ou `tokens.ts`.
 
@@ -58,6 +63,9 @@ Réglages dans `design/design.config.json` :
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
 | `getdesign compare "<demande>"` | Lectures divergentes, rendus, captures, critique (`--only claude,gemini`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
 | `getdesign fuse [version] --keep "structure:gemini,palette:claude"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
+| `getdesign taste` | Goût appris sur ce projet (`design/taste.md`) |
+| `getdesign library` / `library family <nom>` / `library save <version> <fichier>` / `library add <id-ref> --family …` / `library use --family …` | Familles de design et bibliothèque de références partagée |
+| `getdesign bench "<demande>"` / `bench --version <id>` / `bench vote <modèle> a\|b\|=` / `bench score` | Banc d'essai à l'aveugle contre un prompt à froid |
 | `getdesign research` | Audit du moodboard : écrans couverts, pages marketing, apps d'origine, patterns, mouvement, images de contenu |
 | `getdesign assets` / `assets add <url\|fichier> --role "…"` / `assets remove <id>` | Images de contenu réelles dans `design/assets/` |
 | `getdesign doctor [--live]` | Vérifie les clés et les modèles configurés, sans rien générer. `--live` envoie une demande minuscule à chaque modèle pour détecter un quota ou un crédit épuisé |
@@ -102,6 +110,20 @@ Sur un premier vrai projet, les trois modèles rendaient presque le même écran
 | Images externes interdites : initiales et visages en SVG | Vraies images de contenu dans `design/assets/` |
 | La fusion faisait la moyenne des trois | Lectures qui s'excluent, critique sans fusion, fusion seulement de tes choix |
 
+## Qualité sans enfermement
+
+L'outil apprend de tes choix et mesure sa qualité, sans te ramener vers un seul style :
+
+| Risque | Garde-fou |
+|---|---|
+| Un goût unique appliqué partout | Familles de design explicites ; le goût est rangé par famille et propre au projet (il ne suit pas d'un projet à l'autre) |
+| Boucle de renforcement (on ne te montre que ce que tu as déjà aimé) | La dernière lecture de chaque comparaison est une piste d'exploration : elle ne reçoit pas le goût et doit choisir une famille que le projet ne favorise pas |
+| Règles qui uniformisent | Les règles d'une famille ne s'appliquent qu'aux propositions de cette famille, après le choix de la lecture |
+| Juge qui lisse les différences | La critique visuelle juge chaque proposition seule, contre sa propre lecture ; une proposition audacieuse ou clivante n'est pas un défaut |
+| Croire que l'outil aide sans le vérifier | Banc d'essai à l'aveugle contre un prompt à froid, score cumulé dans `design/bench/score.json` |
+
+Réglages (`design.config.json`) : `"generation": { "critic": "retry" | "flag" | "off", "criticThreshold": 6 }`, `"taste": { "explore": false }` pour couper la piste d'exploration.
+
 ## Utiliser les tokens dans l'app
 
 ```css
@@ -122,12 +144,14 @@ Thème sombre : `<html data-theme="dark">` (surcharges dans `tokens.json` → `$
 
 ```
 bin/getdesign.js         CLI
-lib/                     init, serveur du Studio, tokens, appels modèles, comparaison,
+lib/                     init, serveur du Studio, tokens, appels modèles, comparaison, critique (critic.js),
+                         familles et bibliothèque (library.js), goût (taste.js), banc d'essai (bench.js),
                          import de références (importer.js, png.js, palette.js)
 test/                    npm test (fausses API locales, aucun appel réel)
 studio/                  interface du Studio (HTML/CSS/JS vanilla)
 template/design/         ce que `init` copie dans l'app
 template/skills/         les skills Claude Code
+template/library/        les familles de design livrées
 ```
 
 ## Limites connues (MVP)
@@ -137,5 +161,7 @@ template/skills/         les skills Claude Code
 - La recherche de références dépend des outils web de Claude Code ; Mobbin et certaines galeries demandent un compte : fais une capture si besoin.
 - Une comparaison divergente fait 7 à 9 appels (3 lectures, jusqu'à 2 relances, 3 rendus, 1 critique) au lieu de 4 : un peu plus long et plus cher. `--no-diverge` revient à l'ancien mode.
 - Les sites derrière connexion (Mobbin pour certains écrans, par exemple) ne donnent que leur image publique : fais une capture si besoin.
+- La critique visuelle ajoute un appel par proposition (et un rendu de plus si elle est jugée banale). `--no-critic` ou `generation.critic: "flag"` pour l'alléger.
+- Le banc d'essai ne vaut que par le nombre de votes : quelques paires ne prouvent rien, regarde le score après une dizaine.
 - Les versions générées sont des maquettes HTML ; c'est `design-apply` qui les traduit dans la stack de l'app.
 - Les propositions sont capturées avec le Chrome, Edge ou Chromium installé ; pas encore de capture des écrans de l'app elle-même pour la revue.

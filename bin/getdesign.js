@@ -8,6 +8,9 @@ import { auditResearch, addAsset, removeAsset } from '../lib/research.js';
 import { listAssets } from '../lib/context.js';
 import { findDesignDir, loadEnv, readConfig } from '../lib/context.js';
 import { importUrl, importFile, readRefs, updateRef, removeRef } from '../lib/importer.js';
+import { listFamilies, readLibrary, libraryHome, saveProposal, promoteRef, useInProject, removeFromLibrary, saveFamily, findFamily } from '../lib/library.js';
+import { writeTasteMd, tasteProfile } from '../lib/taste.js';
+import { runBench, listBenches, vote, benchScore } from '../lib/bench.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS } from '../lib/models.js';
 
 const HELP = `
@@ -28,12 +31,32 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
       --no-diverge                Une seule étape, sans lectures (ancien comportement)
       --no-capture                Pas de capture PNG des propositions
       --label "Direction B"       Nom du dossier de version (sinon : début de la demande)
+      --no-critic                 Pas de critique visuelle avant présentation
+      --no-explore                Pas de piste d'exploration (toutes les lectures voient le goût)
                                   Lance les comparaisons l'une après l'autre (quotas API)
   getdesign fuse [version]        Combine ce que TU as choisi (dernière comparaison par défaut)
       --keep "structure:gemini,palette:claude,typo:claude"
                                   Axe par axe ; sans --keep : les propositions marquées
                                   « Garder » dans le Studio, jamais les « Rejeter »
       --note "…"                  Consigne en plus
+  getdesign taste                 Goût appris sur CE projet (design/taste.md), par famille de design.
+                                  Nourri par chaque Garder / Rejeter du Studio et sa raison.
+  getdesign library               Familles de design et références validées, partagées entre projets
+  getdesign library family <nom> [--resume "…"]
+                                  Crée ta propre famille (fichier à compléter : principes, pièges)
+  getdesign library save <version> <fichier> [--family editorial] [--note "…"]
+                                  Garde une proposition (capture + lecture) dans la bibliothèque
+  getdesign library add <id-ref> --family brutaliste
+                                  Promeut une référence du moodboard dans la bibliothèque
+  getdesign library use --family editorial [--screen "Lecteur"] | <id>…
+                                  Copie des références de la bibliothèque dans ce moodboard
+  getdesign library remove <id>
+  getdesign bench "<demande>"     Banc d'essai : getdesign contre un prompt à froid (même modèle,
+                                  même brief, rien d'autre). Vote à l'aveugle dans le Studio.
+      --version <id>              Réutilise une comparaison existante côté getdesign
+      --only claude,gpt  --bare   --bare : le prompt à froid n'a même pas le brief
+  getdesign bench vote [banc] <modèle> a|b|= [--reason "…"]
+  getdesign bench score           Score cumulé du projet
   getdesign research              Audit du moodboard : écrans du parcours couverts, part de
                                   pages marketing, apps d'origine, patterns extraits,
                                   mouvement, images de contenu (code 1 s'il reste un problème)
@@ -71,7 +94,7 @@ Clés API (variables d'environnement ou fichier .env à la racine) :
   ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
 `;
 
-const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge']);
+const BOOL_FLAGS = new Set(['capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -94,7 +117,8 @@ const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
 const FLAGS = {
   init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
-  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture'],
+  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore'],
+  taste: [], library: ['family', 'note', 'screen', 'resume', 'kind'], bench: ['version', 'only', 'bare', 'reason', 'capture'],
   fuse: ['keep', 'note', 'capture'],
   research: [], assets: ['role', 'name', 'credit', 'url'],
   import: ['capture', 'url', 'note', 'tags', 'force', 'kind', 'screen', 'product', 'verdict', 'pattern'],
@@ -104,7 +128,7 @@ const FLAGS = {
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 const unknown = FLAGS[cmd] ? Object.keys(args).filter(k => k !== '_' && k !== 'help' && !FLAGS[cmd].includes(k)) : [];
 if (unknown.length) {
-  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open', 'diverge'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
+  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open', 'diverge', 'critic', 'explore'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
   process.exit(1);
 }
 
@@ -135,6 +159,7 @@ try {
       const res = await compare(dir, task, {
         only, judge: args.judge !== false, images: args.images !== false, label: str(args.label),
         diverge: args.diverge !== false, capture: args.capture !== false,
+        ...(args.critic === false ? { critic: false } : {}), ...(args.explore === false ? { explore: false } : {}),
         log: m => console.log(m),
       });
       console.log(`\nVersions écrites dans ${res.dir}`);
@@ -144,6 +169,72 @@ try {
       const dir = findDesignDir(process.cwd());
       const res = await fuse(dir, args._[0] || 'latest', { keep: str(args.keep) || '', note: str(args.note) || '', capture: args.capture !== false, log: m => console.log(m) });
       console.log(`\nFusion écrite : ${join(res.dir, res.file)}`);
+      break;
+    }
+    case 'taste': {
+      const dir = findDesignDir(process.cwd());
+      const md = writeTasteMd(dir);
+      console.log(md);
+      console.log(`(${tasteProfile(dir).count} verdict(s) · design/taste.md · propre à ce projet)`);
+      break;
+    }
+    case 'library':
+    case 'lib': {
+      const [action, ...more] = args._;
+      if (!action || action === 'list' || action === 'ls') {
+        const refs = readLibrary().refs || [];
+        console.log(`Bibliothèque : ${libraryHome()}\n`);
+        for (const f of listFamilies()) {
+          const rs = refs.filter(r => r.family === f.id);
+          console.log(`${f.id.padEnd(16)} ${f.name}${f.custom ? ' (à toi)' : ''} · ${rs.length} réf.\n${' '.repeat(17)}${f.resume}`);
+          for (const r of rs) console.log(`${' '.repeat(17)}- ${r.id}  ${r.title || ''}${r.from?.project ? `  (${r.from.project})` : ''}`);
+        }
+      } else if (action === 'family') {
+        const name = more.join(' ').trim();
+        if (!name) throw new Error('Usage : getdesign library family <nom> [--resume "…"]');
+        const existing = findFamily(name);
+        const r = saveFamily({ id: existing?.id, name: existing?.name || name, resume: str(args.resume) || existing?.resume || '', body: existing?.body || '## Principes\n- \n\n## Signatures possibles\n- \n\n## Pièges\n- ' });
+        console.log(`✓ Famille « ${r.id} » : complète ${r.path}`);
+      } else if (action === 'save') {
+        const dir = findDesignDir(process.cwd());
+        if (more.length < 2) throw new Error('Usage : getdesign library save <version> <fichier> [--family …]');
+        const { findVersion } = await import('../lib/compare.js');
+        const r = saveProposal(dir, findVersion(dir, more[0]), more[1], { family: str(args.family), note: str(args.note), screen: str(args.screen) });
+        console.log(`✓ ${r.id} ajoutée à la famille ${r.family}`);
+      } else if (action === 'add') {
+        const dir = findDesignDir(process.cwd());
+        if (!more[0] || !str(args.family)) throw new Error('Usage : getdesign library add <id-ref> --family <famille>');
+        const r = promoteRef(dir, more[0], { family: str(args.family), kind: str(args.kind) });
+        console.log(`✓ ${r.id} ajoutée à la famille ${r.family}`);
+      } else if (action === 'use') {
+        const dir = findDesignDir(process.cwd());
+        const added = useInProject(dir, { ids: more, family: str(args.family), screen: str(args.screen) });
+        console.log(added.length ? `✓ ${added.length} référence(s) copiée(s) dans le moodboard` : 'Rien de nouveau à copier.');
+      } else if (['remove', 'rm'].includes(action)) {
+        const r = removeFromLibrary(more[0] || '');
+        console.log(`✓ retirée : ${r.id}  ${r.title || ''}`);
+      } else throw new Error(`Action inconnue : ${action}`);
+      break;
+    }
+    case 'bench': {
+      const dir = findDesignDir(process.cwd());
+      const [action, ...more] = args._;
+      if (action === 'score') {
+        const s = benchScore(dir);
+        console.log(s.total ? `getdesign gagne ${s.getdesign}/${s.total} (${s.tauxGetdesign} %) · à froid ${s.froid} · égalité ${s.egal}` : 'Aucun vote pour l\'instant.');
+        for (const [p, m] of Object.entries(s.parModele)) console.log(`  ${PROVIDERS[p]?.label || p} : getdesign ${m.getdesign} · à froid ${m.froid} · égalité ${m.egal}`);
+      } else if (action === 'vote') {
+        const [a1, a2, a3] = more;
+        const [ref, provider, choice] = a3 ? [a1, a2, a3] : ['latest', a1, a2];
+        const r = vote(dir, ref, provider, choice, str(args.reason));
+        console.log(`✓ ${r.winner === 'egal' ? 'Égalité' : `Gagnant : ${r.winner === 'getdesign' ? 'getdesign' : 'prompt à froid'}`} (A = ${r.reveal.a}, B = ${r.reveal.b}) · score : ${r.score.getdesign}/${r.score.total}`);
+      } else if (action === 'list' || action === 'ls') {
+        for (const b of listBenches(dir)) console.log(`${b.id}  ${b.pairs.filter(p => p.vote).length}/${b.pairs.length} votée(s)  ${b.task}`);
+      } else {
+        const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
+        const r = await runBench(dir, args._.join(' ').trim(), { only, version: str(args.version), bare: !!args.bare, capture: args.capture !== false, log: m => console.log(m) });
+        console.log(`\nBanc écrit dans ${r.dir}`);
+      }
       break;
     }
     case 'research': {

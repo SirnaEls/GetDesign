@@ -11,7 +11,7 @@ const api = async (path, opts = {}) => {
 
 const ROUTES = [
   ['vision', 'Vision'], ['moodboard', 'Moodboard'], ['importer', 'Importer'], ['couleurs', 'Couleurs'], ['typo', 'Typographie'],
-  ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['regles', 'Règles'],
+  ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['banc', 'Banc d\'essai'], ['gout', 'Goût & familles'], ['regles', 'Règles'],
 ];
 const LABEL = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', fusion: 'Fusion' };
 const state = {
@@ -245,7 +245,15 @@ const pages = {
           : st === 'interrupted' ? `<div class="status err">Génération interrompue (processus arrêté). Relance la comparaison.</div>`
             : `<div class="status">${st === 'reading' ? 'Lecture du contexte…' : 'Génération en cours…'}</div>`;
       const rd = cur.readings?.[k];
-      const reading = rd ? `<div class="reading"><b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
+      const fams = d.library?.families || [];
+      const famOf = v => fams.find(f => f.id === v || f.name.toLowerCase() === String(v || '').toLowerCase());
+      const fam = famOf(rd?.famille);
+      const tags = rd ? `${rd.famille ? `<span class="tag">${esc(fam?.name || rd.famille)}</span>` : ''}${rd._exploration ? '<span class="tag explore" title="Piste d\'exploration : ignore ton goût appris et change de famille">exploration</span>' : ''}` : '';
+      const cr = cur.critic?.[k];
+      const critic = cr ? `<details class="critic ${cr.banal >= 6 ? 'warn' : ''}"><summary>Banal ${cr.banal}/10${cr.avant !== undefined ? ` · repris (avant : ${cr.avant}/10)` : ''}</summary>${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
+      const why = fb.verdict ? `<input class="f reason" data-reason value="${esc(fb.reason || '')}" placeholder="${fb.verdict === 'keep' ? 'Pourquoi tu la gardes' : 'Pourquoi tu la rejettes'}, en une phrase (nourrit ton goût sur ce projet)">` : '';
+      const lib = fb.verdict === 'keep' ? `<div class="libsave"><select class="f" data-lib-family>${fams.map(f => `<option value="${esc(f.id)}" ${fam?.id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select><button class="btn sm ghost" data-lib>Ajouter à la bibliothèque</button></div>` : '';
+      const reading = rd ? `<div class="reading">${tags}<b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
       return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''} ${fb.verdict === 'reject' ? 'rejected' : ''} ${fb.verdict === 'keep' ? 'kept' : ''}" data-file="${esc(file)}">
         <div class="vcard-h"><div><b>${esc(LABEL[k] || k)}</b> <span class="m">${esc(cur.models?.[k] || '')}</span></div>
           <div style="display:flex;gap:4px">
@@ -254,9 +262,9 @@ const pages = {
           ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Adoptée</span>' : `<button class="btn sm ghost" data-adopt title="Version finale à implémenter">Adopter</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
           <a class="btn sm ghost" href="/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
-        ${reading}${body}
+        ${reading}${critic}${body}
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
-          <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div></div>`;
+          <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
     };
     return head('Versions', 'Chaque modèle rend sa propre lecture du contexte. Garde ou rejette chaque proposition, commente, puis fusionne seulement ce que tu as choisi. Claude lit tes retours dans <code>meta.json</code>.',
       `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
@@ -269,6 +277,45 @@ const pages = {
         <input class="f" name="note" placeholder="Consigne en plus (facultatif)"></div>
         <button class="btn primary" ${state.running ? 'disabled' : ''}>Fusionner</button></div></form>` +
       (cur.judge ? `<article class="panel judge md"><div class="doc-meta"><span class="label">Critique du juge</span><code>judge.md</code></div>${md(cur.judge)}</article>` : '');
+  },
+
+  banc(d) {
+    const avail = d.providers || [];
+    const b = d.bench || { list: [], score: {} }, sc = b.score || {};
+    const scoreHtml = `<div class="panel bench-score"><div><span class="label">Score cumulé</span><div class="big">${sc.total ? `${sc.tauxGetdesign} %` : '—'}</div><div class="m">getdesign gagne ${sc.getdesign || 0} · à froid ${sc.froid || 0} · égalité ${sc.egal || 0}</div></div>
+      ${Object.entries(sc.parModele || {}).map(([p, m]) => `<div><span class="label">${esc(LABEL[p] || p)}</span><div class="m">${m.getdesign} / ${m.froid} / ${m.egal}</div></div>`).join('')}</div>`;
+    const form = `<form class="panel cmp" id="bench-form">
+      <textarea class="f" name="task" rows="2" placeholder="La même demande que pour une comparaison. getdesign et un prompt à froid (même modèle, même brief, rien d'autre) la rendent ; tu votes sans savoir lequel est lequel."></textarea>
+      <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+        ${['claude', 'gpt', 'gemini'].map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('')}
+        <select class="f" name="version" style="max-width:280px"><option value="">Nouvelle comparaison</option>${d.versions.map(v => `<option value="${esc(v.id)}">Réutiliser : ${esc((v.task || v.id).slice(0, 50))}</option>`).join('')}</select></div>
+        <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'En cours…' : 'Lancer le banc'}</button></div>
+      ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}</form>`;
+    const cur = b.list.find(x => x.id === state.bench) || b.list[0];
+    const pair = p => {
+      const v = p.vote, src = side => `/design/bench/${esc(cur.id)}/${esc(p.provider)}/${side}.html?v=${state.stamp}`;
+      const label = side => v ? ` · <b>${p.reveal?.[side] === 'getdesign' ? 'getdesign' : 'à froid'}</b>${v.choice === side ? ' ✓' : ''}` : '';
+      return `<div class="panel bpair" data-pair="${esc(p.provider)}"><div class="vcard-h"><b>Paire ${esc(LABEL[p.provider] || p.provider)}</b>${v ? `<span class="m">${v.winner === 'egal' ? 'égalité' : `gagnant : ${v.winner === 'getdesign' ? 'getdesign' : 'à froid'}`}</span>` : '<span class="m">origine masquée</span>'}</div>
+        <div class="bsides">${['a', 'b'].map(side => `<div><div class="bside-h">${side.toUpperCase()}${label(side)} <a href="${src(side)}" target="_blank">↗</a></div><div class="viewport" data-vp="${state.viewport}"><iframe src="${src(side)}" loading="lazy" title="${side}"></iframe></div></div>`).join('')}</div>
+        ${v ? (v.reason ? `<div class="vcard-why m">${esc(v.reason)}</div>` : '') : `<div class="vcard-why"><input class="f" data-bench-reason placeholder="Pourquoi (facultatif)"><button class="btn sm" data-vote="a">A</button><button class="btn sm" data-vote="=">Égal</button><button class="btn sm" data-vote="b">B</button></div>`}</div>`;
+    };
+    return head('Banc d\'essai', 'getdesign fait-il mieux qu\'un prompt à froid ? Même demande, même modèle, deux rendus. Tu votes à l\'aveugle, l\'origine s\'affiche après le vote.',
+      `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
+      scoreHtml + form +
+      (b.list.length ? `<div class="vlist">${b.list.map(x => `<button class="panel vchip ${x.id === cur.id ? 'on' : ''}" data-bench="${esc(x.id)}"><div class="vchip-t">${esc(x.task || x.id)}</div><div class="vchip-d">${esc(fmtDate(x.createdAt))} · ${x.pairs.filter(p => p.vote).length}/${x.pairs.length} votée(s)</div></button>`).join('')}</div>
+        <div class="bgrid">${cur.pairs.map(pair).join('')}${Object.entries(cur.errors || {}).map(([p, e]) => `<div class="status err">${esc(LABEL[p] || p)} : ${esc(e)}</div>`).join('')}</div>`
+        : '<div class="empty" style="margin-top:18px">Aucun banc d\'essai pour l\'instant.</div>');
+  },
+
+  gout(d) {
+    const lib = d.library || { families: [], refs: [] };
+    const byFam = f => lib.refs.filter(r => r.family === f.id);
+    return head('Goût & familles', `Le goût appris reste propre à ce projet (<code>design/taste.md</code>, ${d.taste?.count || 0} verdict${(d.taste?.count || 0) > 1 ? 's' : ''}). Les familles de design et leurs références validées sont partagées entre tes projets (<code>${esc(lib.home)}</code>).`) +
+      `<article class="panel doc md">${d.taste?.md ? md(d.taste.md) : '<p>Rien encore : garde ou rejette des propositions dans Versions, avec une phrase de raison.</p>'}</article>` +
+      `<h2 class="sec">Familles de design</h2><p class="page-sub">Chaque lecture choisit librement sa famille ; ses règles ne servent qu'ensuite, comme garde-fous du rendu. Ajoute ou modifie une famille avec <code>getdesign library family &lt;nom&gt;</code>.</p>` +
+      `<div class="fam-grid">${lib.families.map(f => `<details class="panel fam"><summary><b>${esc(f.name)}</b>${f.custom ? ' <span class="tag">à toi</span>' : ''} <span class="m">${byFam(f).length} réf.</span><div class="m">${esc(f.resume)}</div></summary><div class="md">${md(f.body)}</div>
+        ${byFam(f).length ? `<div class="lib-refs">${byFam(f).map(r => `<figure class="lib-ref">${r.image ? `<img src="/library/${esc(r.image)}" alt="" loading="lazy">` : ''}<figcaption>${esc(r.title || r.id)}${r.from?.project ? ` <span class="m">· ${esc(r.from.project)}</span>` : ''}</figcaption></figure>`).join('')}</div>
+        <button class="btn sm" data-lib-use="${esc(f.id)}">Copier ces références dans le moodboard de ce projet</button>` : ''}</details>`).join('')}</div>`;
   },
 
   regles(d) {
@@ -291,7 +338,7 @@ function render() {
   const r = ROUTES.some(([k]) => k === route()) ? route() : 'vision';
   $('#proj-name').textContent = d.config.name || 'getdesign';
   document.title = `${d.config.name || 'Design'} · Studio`;
-  const counts = { moodboard: (d.moodboard.refs || []).length, composants: d.components.length, versions: d.versions.length };
+  const counts = { moodboard: (d.moodboard.refs || []).length, composants: d.components.length, versions: d.versions.length, banc: (d.bench?.list || []).length };
   $('#nav').innerHTML = ROUTES.map(([k, l]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</a>`).join('');
   const y = scrollY;
   $('#main').innerHTML = pages[r](d);
@@ -447,10 +494,27 @@ document.addEventListener('click', async e => {
   const card = t.closest('.vcard');
   if (card && t.closest('[data-rate]')) { await feedback(card, { rating: Number(t.closest('[data-rate]').dataset.rate) }); return render(); }
   if (card && t.closest('[data-verdict]')) { const v = t.closest('[data-verdict]').dataset.verdict; const prev = state.data.versions.find(x => x.id === state.version)?.feedback?.[card.dataset.file]?.verdict; await feedback(card, { verdict: prev === v ? '' : v }); return render(); }
+  if (card && t.closest('[data-lib]')) {
+    try { await api('/api/library/save', { method: 'POST', body: { version: state.version, file: card.dataset.file, family: card.querySelector('[data-lib-family]')?.value } }); toast('Ajoutée à la bibliothèque (partagée entre tes projets)'); }
+    catch (err) { toast(err.message, true); }
+    return;
+  }
+  const bv = t.closest('[data-bench]'); if (bv) { state.bench = bv.dataset.bench; return render(); }
+  const vt = t.closest('[data-vote]');
+  if (vt) {
+    const bp = vt.closest('[data-pair]'), cur = state.data.bench.list.find(x => x.id === state.bench) || state.data.bench.list[0];
+    try { const r = await api(`/api/bench/${encodeURIComponent(cur.id)}/vote`, { method: 'POST', body: { provider: bp.dataset.pair, choice: vt.dataset.vote, reason: bp.querySelector('[data-bench-reason]')?.value || '' } }); toast(r.winner === 'egal' ? 'Égalité notée' : `Gagnant : ${r.winner === 'getdesign' ? 'getdesign' : 'le prompt à froid'}`); await load(); }
+    catch (err) { toast(err.message, true); }
+    return;
+  }
+  const lu = t.closest('[data-lib-use]');
+  if (lu) { try { const r = await api('/api/library/use', { method: 'POST', body: { family: lu.dataset.libUse } }); toast(`${r.added.length} référence(s) ajoutée(s) au moodboard`); } catch (err) { toast(err.message, true); } return; }
   if (card && t.closest('[data-adopt]')) { await feedback(card, { adopt: true }); toast('Version retenue. Demande à Claude de l\'implémenter avec design-apply.'); return; }
 });
 
 document.addEventListener('focusout', e => {
+  const rs = e.target.closest?.('.vcard [data-reason]');
+  if (rs) feedback(rs.closest('.vcard'), { reason: rs.value }).catch(err => toast(err.message, true));
   const c = e.target.closest?.('.vcard [data-comment]');
   if (c) feedback(c.closest('.vcard'), {}).catch(err => toast(err.message, true));
   setTimeout(() => { if (state.pending && !$('#main').contains(document.activeElement)) render(); }, 0);
@@ -486,6 +550,12 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'fuse-form') {
     state.running = true; state.log = ['Fusion…']; render();
     try { await api('/api/fuse', { method: 'POST', body: { version: state.version, keep: fd.get('keep'), note: fd.get('note') } }); }
+    catch (err) { state.running = false; toast(err.message, true); render(); }
+  }
+  if (e.target.id === 'bench-form') {
+    if (!String(fd.get('task') || '').trim() && !fd.get('version')) return toast('Donne une demande ou choisis une comparaison à réutiliser', true);
+    state.running = true; state.log = ['Banc d\'essai…']; render();
+    try { await api('/api/bench', { method: 'POST', body: { task: fd.get('task'), only: fd.getAll('m'), version: fd.get('version') || undefined } }); }
     catch (err) { state.running = false; toast(err.message, true); render(); }
   }
   if (e.target.id === 'cmp-form') {
@@ -535,6 +605,10 @@ function connect() {
     const { msg, level } = JSON.parse(ev.data);
     state.log.push(msg); const l = $('#log'); if (l) { l.textContent = state.log.join('\n'); l.scrollTop = l.scrollHeight; }
     if (level === 'error') { state.running = false; toast(msg, true); render(); }
+  });
+  es.addEventListener('bench-done', ev => {
+    const { id } = JSON.parse(ev.data);
+    state.running = false; state.bench = id; toast('Banc d\'essai prêt : vote à l\'aveugle'); load();
   });
   es.addEventListener('compare-done', ev => {
     const { id } = JSON.parse(ev.data);

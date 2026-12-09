@@ -96,7 +96,7 @@ test('MCP : initialize, liste des outils, recherche et contexte du projet ; .mcp
     p.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     ask(2, 'tools/list', {});
     const names = (await wait(2)).result.tools.map(t => t.name);
-    for (const n of ['design_context', 'bank_search', 'bank_get', 'bank_scrape', 'bank_add_item', 'bank_use']) assert.ok(names.includes(n), n);
+    for (const n of ['design_context', 'bank_search', 'bank_get', 'bank_scrape', 'bank_add_item', 'bank_use', 'fonts_search', 'icons_search', 'images_search', 'color_check']) assert.ok(names.includes(n), n);
     ask(3, 'tools/call', { name: 'design_context', arguments: {} });
     assert.match((await wait(3)).result.content[0].text, /Une voix dans le noir/);
     ask(4, 'tools/call', { name: 'bank_get', arguments: { id: 'nexistepas' } });
@@ -104,10 +104,15 @@ test('MCP : initialize, liste des outils, recherche et contexte du projet ; .mcp
   } finally { p.kill(); }
   // .mcp.json : on garde les autres serveurs.
   const root = join(dir, '..');
-  writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { autre: { command: 'x' } } }));
-  installMcp(root);
+  writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { autre: { command: 'x' }, context7: { command: 'perso' } } }));
+  const r = installMcp(root);
   const j = JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8'));
-  assert.deepEqual(Object.keys(j.mcpServers).sort(), ['autre', 'getdesign']);
+  assert.deepEqual(Object.keys(j.mcpServers).sort(), ['autre', 'chrome-devtools', 'context7', 'getdesign', 'playwright']);
+  assert.equal(j.mcpServers.context7.command, 'perso', 'un serveur existant n\'est jamais écrasé');
+  assert.deepEqual(r.added.sort(), ['chrome-devtools', 'playwright']);
+  assert.ok(!j.mcpServers.mobbin, 'Mobbin (payant) seulement sur demande');
+  installMcp(root, { mobbin: true });
+  assert.equal(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers.mobbin.url, 'https://api.mobbin.com/mcp');
   assert.match((await callTool('bank_stats'))[0].text, /sites/);
 });
 

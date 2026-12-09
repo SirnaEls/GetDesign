@@ -22,6 +22,7 @@ Deux façons ; par défaut, quand l'utilisateur te parle ici, fais-la toi-même 
 
 Dans les deux cas :
 - Applique le retour pleinement : « plus grand » veut dire franchement plus grand. Ne fais pas la moitié du chemin.
+- Charge le savoir-faire du retour, et seulement celui-là : un retour sur les titres → `design-savoir-faire/typographie.md`, sur l'entrée ou les transitions → `mouvement.md`, sur les couleurs → `couleur.md`, « ça fait IA » → `anti-slop.md`, « pas assez premium » → `finitions.md`. Pour une technique précise, `design-savoir-faire/externes/INDEX.md`. (Quand Gemini itère, getdesign lui joint le même fichier.)
 - Ne change rien qu'il n'a pas demandé, sauf la finition (alignements, rythme, états, courbes d'animation) quand c'est cohérent.
 - Ne défais jamais un retour précédent.
 - S'il demande quelque chose de nouveau (« une transition plus marquante », « plus de matière »), cherche d'abord dans la banque (`bank_search "…" --type motion`) et appuie-toi sur un élément mesuré plutôt que d'inventer.

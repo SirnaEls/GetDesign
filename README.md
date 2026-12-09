@@ -3,7 +3,9 @@
 Un design system de qualité qui vit **dans le repo** de ton app, que l'IA comprend et respecte pendant que tu continues à coder les features.
 
 - **`design/`** : brief, vision, cahier des charges, parcours, moodboard, tokens, règles anti-slop, composants, versions.
-- **10 skills Claude Code** que Claude charge selon le besoin.
+- **12 skills Claude Code** que Claude charge selon le besoin, dont **`design-savoir-faire`** : le métier en fichiers courts lus au besoin (typographie, couleur, mise en page, mouvement, images, mobile, finitions, CSS moderne, anti-slop). Des principes et des mesures avec des exemples dans plusieurs familles, jamais une esthétique imposée. Branché dans craft, iterate, review et la critique Gemini (qui nomme ses `domaines_faibles`, et la passe suivante reçoit le fichier du domaine).
+- **Skills de design publics** (`getdesign skills add all`, fait par `init`) : une centaine de skills gratuits (MIT, Apache 2.0) récupérés depuis GitHub : Anthropic frontend-design, Impeccable, UI UX Pro Max, Taste, Emil Kowalski, GSAP, Vercel web-design-guidelines, Addy Osmani web-quality, AccessLint, Refactoring UI et autres livres (wondelai), Bencium, Three.js, Motion/Lottie/Rive, Google Stitch. Rangés en bibliothèque (`.claude/skills/design-savoir-faire/externes/`, ignorée par git) : ils ne se déclenchent pas seuls et se lisent comme des points de vue ; `--actifs` les installe comme skills à part entière.
+- **MCP de rendu** : dans le serveur `getdesign`, `fonts_search` (catalogue Google Fonts, axes, écritures dont l'arabe), `icons_search` (Iconify, SVG réels), `images_search` (Openverse, ou Unsplash avec une clé gratuite), `color_check` (contraste WCAG et APCA, rampe OKLCH, sombre). `init` ajoute aussi Playwright, Chrome DevTools et Context7 ; `getdesign mcp list` montre le catalogue (Magic UI, shadcn, Storybook, Penpot, Figma, Stitch, et Mobbin payant en option avec `--mobbin`).
 - **Un Studio local** (`getdesign studio`) (`localhost:4321`, sans backend externe) qui se rafraîchit en live quand Claude modifie `design/`.
 - **Concept d'abord** (`/design-concept`) : l'idée, le territoire, le moment signature et « la version à battre » (ce qu'un simple prompt donnerait), avant toute recherche.
 - **Recherche autonome** (`/design-research`) : à partir du seul contexte, Claude Code cherche sur le web des sites et apps à l'UI exceptionnelle, surtout **hors catégorie** (Awwwards, Godly, Siteinspire, Apple Design Awards, Mobbin…), les **scrape** dans un Chrome headless (captures héros, sections et mobile ; typo réellement rendue et son échelle ; couleurs pondérées ; rayons, espacements ; transitions et animations avec durées et courbes ; GSAP, Lenis, Three.js, Lottie…), trie, et en extrait des éléments mesurés (composant, mise en page, mouvement, typo, palette, matière, principe). Tu n'as pas à fournir de références. `getdesign research` refuse un moodboard sans concept ou sans références hors catégorie.
@@ -35,7 +37,7 @@ node /chemin/vers/getdesign/bin/getdesign.js init
 npx github:SirnaEls/getdesign init
 ```
 
-`init` crée `design/`, copie les skills dans `.claude/skills/`, ajoute une section Design à `CLAUDE.md`, `.env` au `.gitignore`, et un script `npm run design`. Rien d'existant n'est écrasé dans `design/`.
+`init` crée `design/`, copie les skills dans `.claude/skills/`, récupère les skills de design publics (`--no-skills` pour s'en passer), ajoute une section Design à `CLAUDE.md`, `.env` au `.gitignore`, et un script `npm run design`. Rien d'existant n'est écrasé dans `design/`.
 
 Pour avoir la commande partout : `cd getdesign && npm link`, puis `getdesign …` dans n'importe quel projet.
 
@@ -91,7 +93,9 @@ Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la m�
 | `getdesign iterate [version] "<retour>"` | Version suivante (v2, v3…) de la direction choisie ; `--from gemini-2`, `--file v.html --by claude` pour enregistrer une itération écrite par Claude Code |
 | `getdesign scrape <url>… --why "…" --circle hors-categorie` | Scrape une page dans Chrome headless et la range dans la banque (captures, typo, couleurs, mouvement, techniques) ; `--mood`, `--tags`, `--source`, `--use` |
 | `getdesign bank` / `bank sites` / `bank search "<qualités>"` / `bank show <id>` / `bank add <site> --type … --name … --spec … --why … --transpose …` / `bank rate <site> --score 4` / `bank reject <site>` / `bank use <id>…` | Banque de design partagée entre projets |
-| `getdesign mcp install` / `getdesign mcp` | Ajoute le serveur MCP getdesign au `.mcp.json` du projet (fait par `init`) / le lance (Claude Code s'en charge) |
+| `getdesign mcp install [--mobbin]` / `getdesign mcp` | Ajoute le serveur MCP getdesign, Playwright, Chrome DevTools et Context7 au `.mcp.json` du projet (fait par `init`, jamais d'écrasement) / le lance (Claude Code s'en charge) |
+| `getdesign mcp list` / `mcp add <id>… \| --free` | Catalogue des MCP de design ; `--free` ajoute tous les gratuits prêts sans compte ni clé |
+| `getdesign skills` / `skills add <id>… \| all [--actifs]` / `skills update` | Catalogue des skills de design publics, récupération depuis GitHub, mise à jour |
 | `getdesign estimate "<demande>"` | Coût estimé d'une comparaison, étape par étape, sans rien lancer |
 | `getdesign fuse [version] --keep "structure:gemini-1,palette:gemini-3"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
 | `getdesign project` | Vue projet dans le terminal |

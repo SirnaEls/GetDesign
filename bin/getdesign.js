@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, existsSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, relative } from 'node:path';
 import { init } from '../lib/init.js';
 import { startServer } from '../lib/server.js';
 import { buildTokens } from '../lib/tokens.js';
@@ -17,6 +17,7 @@ import { projectSummary, adoptProposal, adoptDirection, revertDirection } from '
 import { extractComponents } from '../lib/components.js';
 import { scrapeToBank, readBank, bankStats, searchBank, findEntry, addItem, updateSite, removeEntry, useInProject as useBankInProject, itemText, siteText, bankHome, CIRCLES, ITEM_TYPES } from '../lib/bank.js';
 import { serveMcp, installMcp } from '../lib/mcp.js';
+import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
 import { propose, critiqueFile, polish } from '../lib/craft.js';
 import { levelRefs } from '../lib/context.js';
@@ -26,7 +27,8 @@ import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } f
 const HELP = `
 getdesign : ton design system vit dans le repo, l'IA le respecte.
 
-  getdesign init [dossier]        Crée /design + installe les skills Claude Code et le MCP
+  getdesign init [dossier] [--mobbin]
+                                  Crée /design + installe les skills Claude Code et les MCP
       --no-register               Ne pas l'ajouter aux projets du Studio (copie de test)
   getdesign studio [--port 4321]  Lance le Studio local (rafraîchi en live). Un seul Studio pour
                                   toutes tes apps : depuis le dossier d'une app, il l'enregistre et
@@ -92,8 +94,19 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                        --name "…" --spec "quoi + mesures" --why "…" --transpose "…" [--shot section-03.jpg]
   getdesign bank rate <site> --score 1-5 [--verdict reject]  ·  bank reject <site>  ·  bank remove <id>
   getdesign bank use <id>… [--screen "Lecteur"]   Copie des éléments ou sites dans le moodboard
-  getdesign mcp install           Ajoute le serveur MCP getdesign au .mcp.json du projet
+  getdesign mcp install [--mobbin] Ajoute au .mcp.json : getdesign (banque, fontes, icônes, images,
+                                  couleurs), Playwright, Context7, et Mobbin si --mobbin (plan Pro)
                                   (outils bank_search, bank_get, bank_scrape, bank_add_item…)
+  getdesign mcp list              Catalogue des MCP de design (gratuits d'abord) et ce qui est installé
+  getdesign mcp add <id>… | --free  Ajoute des serveurs du catalogue au .mcp.json (--free : tous les
+                                  gratuits qui marchent sans compte ni clé)
+  getdesign skills                Catalogue des skills de design publics (Anthropic, Impeccable, Emil
+                                  Kowalski, GSAP, Vercel, Refactoring UI…) et ce qui est installé
+  getdesign skills add <id>… | all [--actifs]
+                                  Récupère des skills depuis GitHub dans la bibliothèque du projet
+                                  (.claude/skills/design-savoir-faire/externes, lus au besoin) ;
+                                  --actifs : les installe comme skills Claude Code à part entière
+  getdesign skills update         Met à jour les skills externes installés
   getdesign project               Vue projet : direction retenue, écrans et leur choix final,
                                   références clés, ce qu'il reste à décider
   getdesign adopt <version> <fichier> [--direction]
@@ -160,7 +173,7 @@ Clé API (variable d'environnement ou fichier .env à la racine) :
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames']);
+const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -200,7 +213,7 @@ function designDir() {
   throw new Error(`Projet inconnu : ${args.project}. Liste : getdesign projects`);
 }
 const FLAGS = {
-  init: ['force', 'register'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
+  init: ['force', 'register', 'mobbin', 'skills'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
   compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore', 'screen', 'directions', 'pro', 'yes'],
   estimate: ['only', 'judge', 'images', 'diverge', 'critic', 'directions', 'pro'],
   project: [], adopt: ['direction', 'screen'], direction: [], components: ['force'],
@@ -212,7 +225,7 @@ const FLAGS = {
   ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
-  mcp: [], iterate: ['from', 'file', 'by', 'capture'],
+  mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
   propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
@@ -229,7 +242,7 @@ try {
   if (args.help || rest.includes('-h')) console.log(HELP);
   else switch (cmd) {
     case 'init':
-      await init(resolve(args._[0] || '.'), { force: !!args.force });
+      await init(resolve(args._[0] || '.'), { force: !!args.force, mobbin: !!args.mobbin, skills: args.skills !== false });
       // Le Studio connaît tout de suite ce projet (aucun fichier déplacé : juste son chemin dans ~/.getdesign).
       // --no-register : copie de test, sandbox… à ne pas montrer dans le Studio.
       if (args.register !== false) try { const { project } = registerProject(resolve(args._[0] || '.'), { touch: false }); console.log(`  Projet du Studio : ${project.name} (${project.id})`); } catch {}
@@ -464,11 +477,48 @@ try {
       } else throw new Error(`Action inconnue : ${action}. Voir getdesign --help (bank).`);
       break;
     }
+    case 'skills': {
+      const root = join(designDir(), '..');
+      const [action = 'list', ...ids] = args._;
+      if (action === 'list') {
+        const inst = listInstalledSkills(root);
+        console.log('Skills de design publics (gratuits, licences MIT ou Apache 2.0) :\n');
+        for (const s of SKILL_SOURCES) {
+          const n = inst.filter(x => x.source === s.id).length;
+          console.log(`${n ? '✓' : '○'} ${s.id.padEnd(20)} ${s.repo}  [${s.domaine}]${n ? `  ${n} installé(s)` : ''}\n    ${s.what}`);
+        }
+        console.log(`\nTout récupérer : getdesign skills add all  ·  une source : getdesign skills add emil gsap`);
+      } else if (action === 'add' || action === 'update') {
+        const list = action === 'update' ? [...new Set(listInstalledSkills(root).map(x => x.source))] : ids;
+        if (!list.length) throw new Error(action === 'update' ? 'Aucun skill externe installé. getdesign skills add all' : 'Usage : getdesign skills add <id>… | all  (liste : getdesign skills)');
+        const r = addSkills(root, list, { active: !!args.actifs, update: true, log: m => console.log(m) });
+        console.log(`\n✓ ${r.installed.length} skill(s) dans ${relative(process.cwd(), r.dir) || r.dir}${r.skipped.length ? `\n  Ignorés : ${r.skipped.map(x => `${x.name} (${x.why})`).join(', ')}` : ''}${r.failed.length ? `\n  ✗ Échecs : ${r.failed.map(x => x.id).join(', ')}` : ''}`);
+        console.log(args.actifs ? '  Actifs : Claude Code les déclenche selon leur description.' : '  Bibliothèque : design-savoir-faire les lit au besoin (externes/INDEX.md).');
+      } else throw new Error(`Action inconnue : ${action}. getdesign skills | skills add <id>… | skills update`);
+      break;
+    }
     case 'mcp': {
+      if (args._[0] === 'list') {
+        const p = join(designDir(), '..', '.mcp.json');
+        const cur = existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')).mcpServers || {}) : {};
+        const SET = { aucune: 'prêt', cle: 'clé requise', compte: 'compte requis', app: 'app lancée requise' };
+        for (const [id, m] of Object.entries(MCP_CATALOG).sort(([, a], [, b]) => (b.free - a.free))) console.log(`${cur[id] ? '✓' : '○'} ${id.padEnd(16)} ${m.free ? 'gratuit' : 'payant '} · ${SET[m.setup]}\n    ${m.what}`);
+        console.log(`\nAjouter : getdesign mcp add <id>…  ·  tous les gratuits prêts : getdesign mcp add --free`);
+        break;
+      }
+      if (args._[0] === 'add') {
+        const ids = args.free ? MCP_FREE_READY : args._.slice(1);
+        if (!ids.length) throw new Error('Usage : getdesign mcp add <id>… | --free  (liste : getdesign mcp list)');
+        const r = addMcp(join(designDir(), '..'), ids);
+        console.log(r.added.length ? `✓ Ajoutés à ${r.path} : ${r.added.join(', ')}` : 'Déjà présents.');
+        for (const id of r.added) { const m = MCP_CATALOG[id]; if (m.setup !== 'aucune') console.log(`  ${id} : ${m.what}`); }
+        console.log('  Redémarre Claude Code dans le projet, puis /mcp pour les voir (et se connecter si besoin).');
+        break;
+      }
       if (args._[0] === 'install') {
         const dir = designDir();
-        const r = installMcp(join(dir, '..'));
-        console.log(`✓ ${r.updated ? 'Mis à jour' : 'Ajouté'} : ${r.path}\n  Redémarre Claude Code dans ce projet : les outils getdesign (bank_search, bank_scrape…) apparaissent avec /mcp.`);
+        const r = installMcp(join(dir, '..'), { mobbin: !!args.mobbin });
+        console.log(`✓ ${r.updated ? 'Mis à jour' : 'Ajouté'} : ${r.path}${r.added.length ? `\n  Serveurs ajoutés : ${r.added.join(', ')}` : ''}\n  Redémarre Claude Code dans ce projet : les outils getdesign (bank_search, fonts_search, icons_search, images_search, color_check…) apparaissent avec /mcp.${r.added.includes('mobbin') ? '\n  Mobbin : plan Pro requis ; connecte-toi dans Claude Code avec /mcp.' : ''}`);
         break;
       }
       await serveMcp();

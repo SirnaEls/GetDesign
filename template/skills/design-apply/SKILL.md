@@ -16,6 +16,7 @@ description: Applique le design system du projet pendant le développement de fe
 - Implémente tous les états : vide, chargement, erreur, rempli ; hover, focus visible, désactivé.
 - Copy réelle et spécifique, dans le ton défini dans `vision.md`.
 - Images de contenu : pars de `design/assets/` (voir `assets.json` pour le rôle et le crédit de chaque image) plutôt que de dessiner des placeholders.
+- Savoir-faire : quand tu dois inventer un détail que la version adoptée ne montre pas (un état vide, une feuille mobile, une transition, une icône), lis le fichier utile de `design-savoir-faire` (`mobile.md`, `mouvement.md`, `finitions.md`…) et cherche l'icône avec `icons_search` dans le jeu déjà utilisé. Vérifie l'API d'une bibliothèque d'animation avec `context7` avant de l'écrire.
 - Mouvement : reprends les micro-interactions de la version adoptée (`meta.json` → `readings` → `mouvement`) et les patterns `motion` du moodboard, avec `prefers-reduced-motion`.
 
 ## Après

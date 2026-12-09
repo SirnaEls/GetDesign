@@ -1,57 +1,79 @@
 ---
 name: design-research
-description: Recherche de références en plusieurs passes pour chaque écran du parcours (apps comparables, écrans détaillés, mouvement, typo, images de contenu), avec extraction de patterns précis et réutilisables. À utiliser avant toute direction ou comparaison, quand le moodboard est mince, marketing ou générique, ou quand getdesign research signale des problèmes.
+description: Recherche de références autonome à partir du seul contexte du projet — trouve sur le web des sites et apps à l'UI exceptionnelle (Awwwards, Godly, Siteinspire, Mobbin, Apple Design Awards…), surtout hors catégorie, les scrape (captures, typo, couleurs, mouvement mesurés), en extrait composants, principes, palettes et animations, garde le meilleur dans la banque partagée entre projets et l'apporte au moodboard. À utiliser après /design-concept et avant toute comparaison, sans attendre de références de l'utilisateur.
 ---
 
-# Recherche de références
+# Recherche autonome
 
-Le but n'est pas d'avoir un joli moodboard. C'est de donner aux modèles des **écrans bien faits d'apps comparables**, et pour chacun des enseignements précis qu'on peut transposer. Une page d'accueil marketing (linear.app, apple.com…) ne dit rien d'une interface : elle ne compte pas.
+L'utilisateur ne te donne pas d'apps à imiter : c'est ton travail de trouver ce qui est au-dessus du lot et qui sert SON concept. Copier la catégorie (les concurrents) donne exactement ce qu'un LLM fait en un prompt. La qualité vient d'ailleurs : des sites et apps d'autres domaines choisis pour une qualité précise, dont on reprend des principes, des mesures et des techniques, jamais le code, les textes ni les visuels.
 
-Tu as besoin d'un outil web ou d'un navigateur. Sans lui, dis-le et demande à l'utilisateur des captures.
+Outils : ta recherche web (WebSearch, WebFetch) et, pour scraper et ranger, le serveur MCP `getdesign` (`design_context`, `bank_search`, `bank_scrape`, `bank_get`, `bank_add_item`, `bank_rate_site`, `bank_use`). Sans MCP, la CLI fait la même chose : `getdesign scrape`, `getdesign bank search|show|add|rate|reject|use`. Le scraping ouvre la page dans Chrome headless (installé sur la machine) : rien à payer, aucune API.
 
-## Passe 0 : état des lieux
-1. Lis `design/brief.md`, `vision.md`, `parcours.md`, `cahier-des-charges.md`.
-2. Lance `getdesign research`. Il liste les écrans du parcours et ce qui manque. Si les écrans détectés sont faux, ajoute `"screens": ["Accueil", "Lecteur", …]` dans `design/design.config.json`.
+## Passe 0 : contexte et banque
+1. Lis le contexte (`design_context`, ou `design/concept.md`, `brief.md`, `vision.md`, `parcours.md`, `cahier-des-charges.md`). Si `concept.md` est vide, lance d'abord `/design-concept` : sans lui, tu chercherais la catégorie.
+2. Cherche d'abord dans la banque avec les **qualités** du concept (`bank_search "typographie monumentale silence"`, `bank_search "révélation lente" --type motion`…). Ce qui y est déjà et qui colle se réutilise tel quel (passe 4). Dis combien tu as trouvé.
 
-## Passe 1 : le plan (écris-le dans `design/research/plan.md`)
-Pour le produit, liste :
-- **Concurrents directs bien faits** (pas les plus connus, les mieux faits) : 3 à 5.
-- **Apps d'un usage voisin** qui ont résolu les mêmes problèmes : 4 à 6. Exemple pour une app d'écoute du Coran : lecteurs de podcasts et de livres audio (Pocket Casts, Overcast, Libby, Audible), apps de méditation et de son (Endel, Oak, Calm), apps de lecture religieuse ou littéraire soignées.
-- Pour **chaque écran** du parcours : la question de design qu'il pose (ex. Lecteur : « comment montrer la progression d'une récitation de 40 min sans ressembler à Spotify ? »).
-- Les **thèmes transverses** : mouvement et micro-interactions, typographie (et écriture non latine si le produit en a), couleur, iconographie, images de contenu.
+## Passe 1 : le plan (dans `design/research/plan.md`)
+Transforme les qualités du concept en 8 à 12 requêtes de recherche, réparties en cercles :
+- **Hors catégorie (le cœur, 60 % de l'effort)** : sites et apps d'autres domaines qui excellent sur une qualité du concept. Musées, maisons d'édition, studios, marques de luxe ou d'objets, portfolios primés, expériences sonores, apps d'Apple Design Awards… Pour une app d'écoute du Coran par exemple : « silence et voix » → sites d'expositions sonores, de labels de musique contemplative ; « calligraphie monumentale » → fonderies arabes, archives de manuscrits numérisés ; « la nuit, une seule lumière » → sites éditoriaux sombres primés.
+- **Produit** : écrans d'apps en production qui résolvent le même problème d'interface (lecteur long, liste dense, reprise), quel que soit leur domaine.
+- **Domaine** : la matière culturelle du sujet (typographie, objets, art, artisanat, archives), pour un vocabulaire juste et non cliché.
+- **Catégorie** : 1 ou 2 concurrents au plus, comme version à battre (verdict avoid).
+Pour chaque écran du parcours, note la question de design qu'il pose et le cercle qui y répondra.
 
-## Passe 2 : collecter des écrans, pas des sites
-Pour chaque écran, trouve au moins 3 écrans réels d'apps différentes de ta liste. Où chercher, du plus utile au moins utile :
-- **Mobbin, Screensdesign, Page Flows, Refero** : de vrais écrans d'apps en production, par type d'écran et par flux.
-- **Captures de l'App Store / Google Play** de l'app, et ses pages d'aide (qui montrent souvent les écrans).
-- **Dribbble, Behance** : seulement des shots d'écrans d'app précis, pas des concepts de landing page.
-- Pour le mouvement : vidéos App Store, Mobbin (flows animés), Dribbble (shots animés), Rive, LottieFiles.
-- Typographie : Google Fonts (spécimens), Fonts In Use, sites de fonderies.
+## Passe 2 : trouver les sites
+Où chercher, avec ta recherche web :
+- Galeries primées : Awwwards (Sites of the Day, Honors, collections et tags), Godly, Siteinspire, Land-book, Lapa Ninja, Minimal Gallery, One Page Love, Hoverstat.es, Httpster ; Codrops pour les techniques de mouvement.
+- Apps : lauréats et finalistes des Apple Design Awards, sélections App Store, Mobbin, Screensdesign, Refero (sans contourner une connexion : à défaut, les captures de l'App Store et le site de l'app).
+- Typographie : Fonts In Use, fonderies (Klim, Commercial Type, Grilli Type, Pangram Pangram, Production Type ; pour l'arabe : 29LT, Arabic Type, TPTQ Arabic).
+Sur une page de galerie, récupère l'URL du **site lui-même** (WebFetch sur la fiche de la galerie) : c'est lui qu'on scrape, pas la galerie.
+Filtre avant de scraper : récompense ou sélection éditoriale, une qualité du concept clairement présente, pas un template. Vise 10 à 15 candidats.
 
-Importe chaque écran retenu avec son contexte :
-```bash
-getdesign import <url> --kind screen --screen "Lecteur" --product "Pocket Casts" --verdict keep
-getdesign import capture.png --url <source> --kind motion --product "Endel" --verdict keep
+## Passe 3 : scraper, regarder, trier
 ```
-Regarde réellement chaque image importée (lis le fichier). Si ce n'est pas l'écran attendu (homepage, bannière cookies, écran de connexion), retire-la (`getdesign refs remove <id>`) et cherche mieux. Garde aussi 2 ou 3 contre-exemples clairs (`--verdict avoid`, avec `--avoid "…"`).
-
-## Passe 3 : extraire les patterns, référence par référence
-Pour chaque référence retenue, 1 à 4 patterns au format **quoi + mesures → pourquoi ça marche → comment le transposer chez nous** :
-```bash
-getdesign refs set <id> --pattern "Pochette 280 px centrée, titre 22 px semi-gras dessous, scrubber 2 px sans poignée au repos → l'œil va au contenu, pas aux contrôles → page récitateur : portrait 240 px, nom de la sourate en arabe 28 px au-dessus du nom latin"
+bank_scrape { url, why: "ce qu'il apporte au concept", circle: "hors-categorie", mood: [...], tags: [...], source: "awwwards" }
+# ou : getdesign scrape <url> --why "…" --circle hors-categorie --mood calme,monumental --source awwwards
 ```
-Mauvais pattern : « sobre, un seul accent ». Bon pattern : des tailles, des espacements, une durée d'animation, une hiérarchie, une décision, et l'endroit exact où on la reprend.
-Pour le mouvement, décris déclencheur → effet → durée → courbe (« tap sur lecture : le bouton se transforme en onde en 240 ms, ease-out »).
+Chaque scrape rend une fiche mesurée (typo réellement rendue et son échelle, couleurs pondérées, rayons, espacements, transitions et animations avec durées et courbes, bibliothèques comme GSAP, Lenis, Three.js, Lottie, effets) et des captures : héros desktop, chaque grande section, mobile.
+**Regarde vraiment les captures** (`bank_get`, ou lis les .jpg). Puis tranche :
+- exceptionnel et utile au concept → note-le (`bank_rate_site` score 4 ou 5) et passe à l'extraction ;
+- correct mais pas au-dessus du lot, ou capture ratée (bannière, écran vide, connexion) → `verdict: reject`. Une banque moyenne ne sert à rien.
+Garde au moins 5 sites hors catégorie, 3 références produit et 2 de domaine.
 
-## Passe 4 : images de contenu réelles
-Si le produit montre des photos, pochettes, portraits ou illustrations, récupère de vraies images pour que les propositions ne dessinent pas des initiales ou des visages en SVG :
-```bash
-getdesign assets add <url ou fichier> --role "photo récitateur : Mishary Alafasy" --credit "Wikimedia Commons, CC BY-SA"
+## Passe 4 : extraire les éléments (le plus important)
+Pour chaque site gardé, 1 à 4 éléments, chacun le meilleur de ce qu'il montre :
 ```
-Préfère des images libres de droits (Wikimedia Commons, site officiel avec mention) ou fournies par l'utilisateur ; note toujours la source. Pour un test interne, une image d'illustration suffit, mais dis-le.
+bank_add_item { site, type: "typo|layout|component|motion|interaction|palette|texture|imagery|navigation|principle",
+  name: "Titre monumental serré", shot: "section-02.jpg",
+  spec: "Serif 180 px, interligne 0.85, interlettrage -0.04em, un mot par ligne, 120 px de marge haute",
+  why: "le texte devient un objet, le vide autour fait le silence",
+  transpose: "un seul mot ou nom très grand, seul à l'écran, au moment clé" , mood: [...], screens: [...] }
+```
+- `spec` reprend les **mesures de la fiche** (px, em, ms, courbes cubic-bezier, hex). Pas de mesure = élément inutile.
+- `transpose` est générique (la banque sert à d'autres projets) : le principe, pas ce projet.
+- Pour le mouvement : déclencheur → effet → durée → courbe, et la technique (CSS, GSAP, scroll-timeline…).
+Puis apporte-les au projet et dis comment ils servent ICI :
+```
+bank_use { ids: [...], screen: "Accueil" }        # ou : getdesign bank use <ids> --screen "Accueil"
+getdesign refs set <id> --pattern "… → chez nous : le nom de la sourate en arabe, 120 px, seul pendant la lecture"
+```
+Ajoute 1 ou 2 contre-exemples de la catégorie (`getdesign import <url> --circle categorie --verdict avoid --avoid "…"`).
 
-## Passe 5 : synthèse par écran
-Réécris `design/moodboard/analysis.md` **par écran** : pour chaque écran, 2 ou 3 façons différentes de le résoudre vues dans les références (avec leurs ids), pas une seule réponse moyenne. Puis les thèmes transverses (mouvement, typo, couleur), puis les tensions à arbitrer. Ne réduis pas tout à une palette unique : les modèles reçoivent les références brutes, la synthèse n'est qu'une lecture parmi d'autres.
+## Passe 5 : images de contenu réelles
+Si le produit montre des photos, pochettes, portraits ou illustrations, récupère de vraies images (`getdesign assets add <url|fichier> --role "…" --credit "…"`), libres de droits ou fournies par l'utilisateur, source notée.
+
+## Passe 6 : synthèse
+Réécris `design/moodboard/analysis.md` :
+- **Par écran** : 2 ou 3 façons différentes de le résoudre, chacune ancrée dans des références (ids).
+- **Le moment signature** : 2 ou 3 façons de le mettre en scène avec les techniques trouvées (durées, courbes, ce qui bouge).
+- **Système** : couples de polices candidats (latin et écriture non latine si besoin), échelles mesurées, palettes candidates, vocabulaire de mouvement (durées, courbes), matière.
+- **Tensions à arbitrer**.
+Ne réduis pas tout à une réponse moyenne : les directions de `/design-compare` reçoivent les références brutes et feront chacune leur lecture.
 
 ## Fin
-Relance `getdesign research` jusqu'à « ✓ Recherche suffisante ». Résume en 5 lignes ce que tu as trouvé de plus utile, puis propose `/design-compare` sur l'écran le plus important.
+Relance `getdesign research` jusqu'à « ✓ Recherche suffisante ». Montre à l'utilisateur, en 5 lignes, les 3 à 5 trouvailles les plus fortes (nom, lien, ce qu'on en prend), puis propose `/design-compare` sur l'écran le plus important.
+
+## Règles
+- On s'inspire des principes, des mesures et des techniques ; on ne recopie jamais le code, les textes, les images ni les logos d'un site.
+- Une page publique par site suffit (la page d'accueil ou la page la plus représentative) ; pas de contournement de connexion ni de paywall, pas de crawl massif.
+- Ne propose rien que tu n'as pas regardé.

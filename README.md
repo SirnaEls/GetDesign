@@ -3,9 +3,13 @@
 Un design system de qualité qui vit **dans le repo** de ton app, que l'IA comprend et respecte pendant que tu continues à coder les features.
 
 - **`design/`** : brief, vision, cahier des charges, parcours, moodboard, tokens, règles anti-slop, composants, versions.
-- **8 skills Claude Code** que Claude charge selon le besoin.
+- **10 skills Claude Code** que Claude charge selon le besoin.
 - **Un Studio local** (`getdesign studio`) (`localhost:4321`, sans backend externe) qui se rafraîchit en live quand Claude modifie `design/`.
-- **Recherche de références en plusieurs passes** : des écrans d'apps comparables (pas des pages d'accueil), écran par écran du parcours, avec des patterns précis et transposables, du mouvement, de la typo et de vraies images de contenu. `getdesign research` refuse un moodboard trop mince.
+- **Concept d'abord** (`/design-concept`) : l'idée, le territoire, le moment signature et « la version à battre » (ce qu'un simple prompt donnerait), avant toute recherche.
+- **Recherche autonome** (`/design-research`) : à partir du seul contexte, Claude Code cherche sur le web des sites et apps à l'UI exceptionnelle, surtout **hors catégorie** (Awwwards, Godly, Siteinspire, Apple Design Awards, Mobbin…), les **scrape** dans un Chrome headless (captures héros, sections et mobile ; typo réellement rendue et son échelle ; couleurs pondérées ; rayons, espacements ; transitions et animations avec durées et courbes ; GSAP, Lenis, Three.js, Lottie…), trie, et en extrait des éléments mesurés (composant, mise en page, mouvement, typo, palette, matière, principe). Tu n'as pas à fournir de références. `getdesign research` refuse un moodboard sans concept ou sans références hors catégorie.
+- **Banque de design partagée entre projets** (`~/.getdesign/bank`) : les sites et éléments gardés, réutilisés par les projets suivants. Onglet Banque du Studio, CLI `getdesign scrape` / `getdesign bank`, et **serveur MCP local** (`getdesign mcp`, installé dans `.mcp.json`) pour que Claude Code la consulte et la remplisse directement.
+- **Seuil qualité** : la critique juge chaque proposition contre le concept et la version à battre ; elle est refaite si elle est banale (≥ 4/10), pas au niveau premium (< 7/10) ou pas meilleure qu'un prompt à froid.
+- **Itérations v2, v3, v4…** (`/design-iterate`, `getdesign iterate`, bouton « Itérer » du Studio) : sur la direction choisie, chaque retour donne une version de plus qui garde tout le reste et cumule tes décisions, jusqu'à la version finale. Claude Code peut écrire l'itération lui-même, sans coût d'API.
 - **Gemini seul, 3 directions vraiment différentes** : Gemini lit le contexte trois fois de suite, et chaque direction doit s'écarter des précédentes (familles de design pas encore prises, température qui monte, palette et police différentes), puis la rend en HTML, capturée. Un juge de divergence refait un rendu trop proche d'un autre. Le juge critique sans fusionner ; tu gardes ou rejettes, puis `getdesign fuse` combine seulement ce que tu as choisi.
 - **Coût maîtrisé** : modèle économique par défaut (Gemini 3.8 Flash), modèle puissant en option (Gemini 4 Neon) pour les rendus ou partout, réglables dans le Studio. Coût estimé avant chaque comparaison, coût réel après, plafond facultatif.
 - **Plusieurs familles de design, pas un style unique** : minimal, éditorial, brutaliste, chaleureux, premium sombre, ludique, dense et technique, organique (et les tiennes). Chaque lecture choisit sa famille ; les règles de la famille servent de garde-fous au rendu.
@@ -82,6 +86,10 @@ Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la m�
 | `--project <id>` | Avec n'importe quelle commande (`compare`, `tokens`, `research`…) : vise ce projet depuis n'importe quel dossier |
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
 | `getdesign compare "<demande>"` | 3 directions Gemini : lectures divergentes, rendus, captures, juge de divergence, critique. Coût estimé affiché avant (`--directions 3`, `--pro render\|all\|off`, `--yes`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
+| `getdesign iterate [version] "<retour>"` | Version suivante (v2, v3…) de la direction choisie ; `--from gemini-2`, `--file v.html --by claude` pour enregistrer une itération écrite par Claude Code |
+| `getdesign scrape <url>… --why "…" --circle hors-categorie` | Scrape une page dans Chrome headless et la range dans la banque (captures, typo, couleurs, mouvement, techniques) ; `--mood`, `--tags`, `--source`, `--use` |
+| `getdesign bank` / `bank sites` / `bank search "<qualités>"` / `bank show <id>` / `bank add <site> --type … --name … --spec … --why … --transpose …` / `bank rate <site> --score 4` / `bank reject <site>` / `bank use <id>…` | Banque de design partagée entre projets |
+| `getdesign mcp install` / `getdesign mcp` | Ajoute le serveur MCP getdesign au `.mcp.json` du projet (fait par `init`) / le lance (Claude Code s'en charge) |
 | `getdesign estimate "<demande>"` | Coût estimé d'une comparaison, étape par étape, sans rien lancer |
 | `getdesign fuse [version] --keep "structure:gemini-1,palette:gemini-3"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
 | `getdesign project` | Vue projet dans le terminal |
@@ -123,11 +131,13 @@ Ou l'onglet **Importer** du Studio (plusieurs liens d'un coup, suivi de chaque i
 ## Le flux de travail
 
 1. **Vision** : dans Claude Code, `/design-brief`. Colle ton cahier des charges s'il existe. Claude remplit `brief.md`, `vision.md`, `parcours.md`.
-2. **Recherche** : `/design-research`. Claude fait un plan (concurrents bien faits, apps d'un usage voisin, la question de design de chaque écran), collecte des écrans réels (Mobbin, Screensdesign, Page Flows, App Store, Dribbble), extrait des patterns mesurés, ajoute de vraies images de contenu, et boucle jusqu'à ce que `getdesign research` passe. Tes propres captures (Pinterest, Insta, X) passent par le Studio puis `/design-moodboard`.
-3. **Explorer** : `/design-compare` (ou l'onglet Versions, avec le champ « Écran du parcours ») sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois directions différentes, rendues et capturées, une critique. Le coût estimé s'affiche avant de lancer. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
-4. **Direction** : « Choisir » puis « En faire la direction du projet » (ou `getdesign adopt … --direction`) reporte la palette, la typo et les polices dans `tokens.json` ; `getdesign components` extrait les composants. `/design-direction` complète (thème sombre, règles). La vue Projet montre où tu en es.
-5. **Développer** : quand tu codes une feature, Claude applique `design-apply` (tokens uniquement, tous les états, réutilisation des composants) puis s'auto-relit avec `design-review`.
-6. **Itérer** : tes préférences durables vont dans `rules.md`. Le Studio reflète tout en direct.
+2. **Concept** : `/design-concept`. L'idée en une phrase, le territoire, le moment signature, la version à battre, les qualités à chercher.
+3. **Recherche** : `/design-research`, en autonomie. Claude cherche d'abord dans la banque, puis sur le web à partir des qualités du concept (hors catégorie surtout), scrape les candidats, regarde les captures, rejette ce qui n'est pas au-dessus du lot, extrait des éléments mesurés, les range dans la banque et les apporte au moodboard, puis écrit la synthèse par écran. Tes propres captures (Pinterest, Insta, X) passent par le Studio puis `/design-moodboard`.
+4. **v1** : `/design-compare` (ou l'onglet Versions, avec le champ « Écran du parcours ») sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois directions différentes, rendues et capturées, une critique. Le coût estimé s'affiche avant de lancer. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
+5. **v2, v3, v4…** : `/design-iterate` ou le champ « Ton retour » du Studio, jusqu'à la version finale.
+6. **Direction** : « Choisir » puis « En faire la direction du projet » (ou `getdesign adopt … --direction`) reporte la palette, la typo et les polices dans `tokens.json` ; `getdesign components` extrait les composants. `/design-direction` complète (thème sombre, règles). La vue Projet montre où tu en es.
+7. **Développer** : quand tu codes une feature, Claude applique `design-apply` (tokens uniquement, tous les états, réutilisation des composants) puis s'auto-relit avec `design-review`.
+8. **Au fil de l'eau** : tes préférences durables vont dans `rules.md`. Le Studio reflète tout en direct.
 
 ## Pourquoi les propositions ne se ressemblent plus
 

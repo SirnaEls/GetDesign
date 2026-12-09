@@ -6,7 +6,7 @@ description: Transforme le brief et le moodboard en direction artistique et en t
 # Direction artistique et tokens
 
 ## Étapes
-1. Lis `brief.md`, `vision.md`, `moodboard/analysis.md`, `refs.json` (avec les patterns) et `rules.md`. Si `getdesign research` signale des problèmes, propose d'abord `/design-research` : une direction tirée d'un moodboard mince sera générique.
+1. Lis `concept.md` (sinon propose `/design-concept`), `brief.md`, `vision.md`, `moodboard/analysis.md`, `refs.json` (avec les patterns) et `rules.md`. Si `getdesign research` signale des problèmes, propose d'abord `/design-research` : une direction tirée d'un moodboard mince sera générique.
 2. **Le plus efficace : laisser les modèles proposer les directions.** Lance `/design-compare` sur l'écran le plus important, avec une demande qui décrit l'écran et son contenu, sans couleurs ni polices. Tant que `tokens.json` est celui par défaut, chaque modèle propose sa propre palette et sa typo dans sa lecture (`meta.json` → `readings`). L'utilisateur garde, rejette, fusionne.
 3. Si l'utilisateur préfère lire d'abord : propose **2 ou 3 directions distinctes** (pas des variations), chacune en 5 lignes : nom, parti pris, **structure** (layout de l'écran clé, densité, composant signature), palette (5 à 7 couleurs hex avec rôle), typo, forme (rayons, ombres). Rattache chaque direction à 1 ou 2 références nommées dont elle reprend les patterns.
    - Deux directions qui ne diffèrent que par la palette ou la police sont **une seule** direction : fais varier d'abord la structure, ensuite les couleurs.

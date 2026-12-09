@@ -67,7 +67,7 @@ test('critique visuelle : une proposition banale est reprise avant présentation
     assert.deepEqual([meta.critic.gemini.banal, meta.critic.gemini.avant], [2, 8]);
     assert.equal(meta.critic.claude.banal, 1);
     assert.ok(!existsSync(join(vdir, '_avant-critique', 'claude.html')));
-    assert.ok(logs.some(l => /Gemini jugée banale \(8\/10\)/.test(l)), logs.join('\n'));
+    assert.ok(logs.some(l => /Gemini pas au niveau \(banal 8\/10\)/.test(l)), logs.join("\n"));
   } finally { await f.close(); }
 });
 

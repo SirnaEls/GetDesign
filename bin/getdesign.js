@@ -14,6 +14,9 @@ import { writeTasteMd, tasteProfile } from '../lib/taste.js';
 import { runBench, listBenches, vote, benchScore } from '../lib/bench.js';
 import { projectSummary, adoptProposal, adoptDirection, revertDirection } from '../lib/project.js';
 import { extractComponents } from '../lib/components.js';
+import { scrapeToBank, readBank, bankStats, searchBank, findEntry, addItem, updateSite, removeEntry, useInProject as useBankInProject, itemText, siteText, bankHome, CIRCLES, ITEM_TYPES } from '../lib/bank.js';
+import { serveMcp, installMcp } from '../lib/mcp.js';
+import { iterate } from '../lib/iterate.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } from '../lib/models.js';
 
 const HELP = `
@@ -58,6 +61,25 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Axe par axe ; sans --keep : les propositions marquées
                                   « Garder » dans le Studio, jamais les « Rejeter »
       --note "…"                  Consigne en plus
+  getdesign iterate [version] "<retour>"
+                                  Version suivante (v2, v3…) de la proposition choisie, avec ton
+                                  retour ; garde tout le reste et tous les retours précédents
+      --from gemini-2             Version de départ (défaut : dernière itération, sinon le choix final)
+      --file v.html --by claude   Enregistre une itération écrite par Claude Code (sans appel API)
+  getdesign scrape <url>…         Ouvre la page dans Chrome headless, la parcourt et range dans la
+                                  banque : captures (héros, sections, mobile), typo rendue, échelle,
+                                  couleurs, rayons, espacements, transitions, animations, techniques
+      --why "…"                   Ce qu'elle apporte au concept (obligatoire en pratique)
+      --circle hors-categorie|produit|domaine|categorie
+      --tags a,b  --mood calme,monumental  --source awwwards  --use (copie dans le moodboard)
+  getdesign bank                  Banque de design partagée entre projets (~/.getdesign/bank)
+  getdesign bank sites | search "<qualités>" [--type motion] | show <id>
+  getdesign bank add <site> --type component|layout|motion|interaction|typo|palette|texture|imagery|navigation|principle
+                       --name "…" --spec "quoi + mesures" --why "…" --transpose "…" [--shot section-03.jpg]
+  getdesign bank rate <site> --score 1-5 [--verdict reject]  ·  bank reject <site>  ·  bank remove <id>
+  getdesign bank use <id>… [--screen "Lecteur"]   Copie des éléments ou sites dans le moodboard
+  getdesign mcp install           Ajoute le serveur MCP getdesign au .mcp.json du projet
+                                  (outils bank_search, bank_get, bank_scrape, bank_add_item…)
   getdesign project               Vue projet : direction retenue, écrans et leur choix final,
                                   références clés, ce qu'il reste à décider
   getdesign adopt <version> <fichier> [--direction]
@@ -124,7 +146,7 @@ Clé API (variable d'environnement ou fichier .env à la racine) :
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
+const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -171,9 +193,12 @@ const FLAGS = {
   taste: [], library: ['family', 'note', 'screen', 'resume', 'kind'], bench: ['version', 'only', 'bare', 'reason', 'capture'],
   fuse: ['keep', 'note', 'capture'],
   research: [], assets: ['role', 'name', 'credit', 'url'],
-  import: ['capture', 'url', 'note', 'tags', 'force', 'kind', 'screen', 'product', 'verdict', 'pattern'],
-  refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern'],
-  ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern'],
+  import: ['capture', 'url', 'note', 'tags', 'force', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
+  refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
+  ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
+  scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
+  bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
+  mcp: [], iterate: ['from', 'file', 'by', 'capture'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
@@ -370,6 +395,77 @@ try {
       }
       break;
     }
+    case 'scrape': {
+      if (!args._.length) throw new Error('Usage : getdesign scrape <url>… --why "ce qu\'elle apporte au concept" [--circle hors-categorie] [--tags a,b] [--mood calme,monumental] [--source awwwards] [--use]');
+      let failed = 0;
+      for (const url of args._) {
+        try {
+          const { site, cached } = await scrapeToBank(url, { why: str(args.why), tags: str(args.tags), mood: str(args.mood), circle: str(args.circle), source: str(args.source), force: !!args.force, log: m => console.log(m) });
+          console.log(`${cached ? '•' : '✓'} ${siteText(site, { full: !cached })}`);
+          if (args.use) { const dir = designDir(); const r = useBankInProject(dir, [site.id], { screen: str(args.screen) }); if (r.length) console.log(`  → copiée dans le moodboard : ${r[0].id}`); }
+        } catch (e) { failed++; console.error(`✖ ${url}\n    ${e.message}`); }
+      }
+      if (failed) process.exitCode = 1;
+      break;
+    }
+    case 'bank': {
+      const [action, ...more] = args._;
+      if (!action || action === 'stats') {
+        const st = bankStats();
+        console.log(`Banque : ${st.home}\n${st.sites} sites (${st.kept} gardés) · ${st.items} éléments`);
+        if (st.items) console.log(`Éléments : ${Object.entries(st.byType).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+        if (st.sites) console.log(`Cercles : ${Object.entries(st.byCircle).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+        if (!st.sites) console.log('Vide pour l\'instant : /design-research la remplit (getdesign scrape <url> --why "…").');
+      } else if (action === 'sites' || action === 'ls' || action === 'list') {
+        const d = readBank();
+        for (const s of d.sites.filter(x => !args.circle || x.circle === args.circle)) console.log(siteText(s) + '\n');
+        if (!d.sites.length) console.log('Aucun site.');
+      } else if (action === 'search' || action === 'find') {
+        const r = searchBank(more.join(' '), { type: str(args.type), circle: str(args.circle), limit: Number(args.limit) || 12 });
+        if (!r.length) console.log('Rien trouvé.');
+        for (const x of r) console.log((x.kind === 'item' ? itemText(x.entry, x.site) : siteText(x.entry)) + '\n');
+      } else if (action === 'show') {
+        const { kind, entry } = findEntry(more[0] || '');
+        console.log(kind === 'item' ? itemText(entry) : siteText(entry, { full: true }));
+      } else if (action === 'add') {
+        const { item, warnings } = addItem({ site: str(args.site) || more[0], type: str(args.type), name: str(args.name), spec: str(args.spec), why: str(args.why) || '', transpose: str(args.transpose) || '', shot: str(args.shot), tags: str(args.tags), mood: str(args.mood), screens: str(args.screens), score: args.score });
+        console.log(`✓ ${itemText(item)}`);
+        for (const w of warnings) console.log(`  ⚠ ${w}`);
+      } else if (action === 'rate' || action === 'set') {
+        if (!more[0]) throw new Error('Usage : getdesign bank rate <site> [--score 1-5] [--verdict keep|reject] [--why …] [--tags …] [--mood …] [--circle …]');
+        const s = updateSite(more[0], { score: args.score, verdict: str(args.verdict), why: str(args.why), tags: str(args.tags), mood: str(args.mood), circle: str(args.circle) });
+        console.log(`✓ ${siteText(s)}`);
+      } else if (action === 'reject') {
+        for (const id of more) { const s = updateSite(id, { verdict: 'reject' }); console.log(`✓ rejeté : ${s.id} (ne sera plus proposé ni rescrapé)`); }
+      } else if (action === 'use') {
+        const dir = designDir();
+        if (!more.length) throw new Error('Usage : getdesign bank use <id>… [--screen "Lecteur"]');
+        const r = useBankInProject(dir, more, { screen: str(args.screen) });
+        console.log(r.length ? `✓ ${r.length} référence(s) copiée(s) dans le moodboard : ${r.map(x => x.id).join(', ')}` : 'Déjà dans le moodboard.');
+      } else if (['remove', 'rm'].includes(action)) {
+        for (const id of more) { const r = removeEntry(id); console.log(`✓ retiré : ${r.entry.id}`); }
+      } else throw new Error(`Action inconnue : ${action}. Voir getdesign --help (bank).`);
+      break;
+    }
+    case 'mcp': {
+      if (args._[0] === 'install') {
+        const dir = designDir();
+        const r = installMcp(join(dir, '..'));
+        console.log(`✓ ${r.updated ? 'Mis à jour' : 'Ajouté'} : ${r.path}\n  Redémarre Claude Code dans ce projet : les outils getdesign (bank_search, bank_scrape…) apparaissent avec /mcp.`);
+        break;
+      }
+      await serveMcp();
+      break;
+    }
+    case 'iterate': {
+      const dir = designDir();
+      // getdesign iterate [version] "retour" : le dernier argument est le retour, l'éventuel premier la version.
+      const [first, ...others] = args._;
+      const [ref, feedback] = others.length ? [first, others.join(' ')] : ['latest', first || ''];
+      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str(args.file), by: str(args.by), capture: args.capture !== false, log: m => console.log(m) });
+      console.log(`\n${r.file} (depuis ${r.from}) dans ${r.dir}\nDonne ton retour sur v${r.n} dans le Studio (onglet Versions) ou ici : getdesign iterate "…"`);
+      break;
+    }
     case 'research': {
       const dir = designDir();
       if (args._[0] && args._[0] !== 'audit') throw new Error('Usage : getdesign research (ou getdesign research audit)');
@@ -377,6 +473,8 @@ try {
       console.log(`Moodboard : ${a.total} références, ${a.keep} retenues, ${a.products.length} apps d'origine, ${a.assets} image(s) de contenu.`);
       console.log(`Types : ${Object.entries(a.byKind).map(([k, n]) => `${k === '?' ? 'non typé' : k} ${n}`).join(', ') || '—'}`);
       if (a.screens.length) console.log(`Écrans : ${a.screens.map(s => `${s.name} ${s.refs}`).join(' · ')}`);
+      console.log(`Concept : ${a.concept ? 'rempli' : 'à faire (/design-concept)'} · Cercles : ${Object.entries(a.byCircle || {}).map(([k, n]) => `${k} ${n}`).join(', ') || 'non renseignés'}`);
+      { const st = bankStats(); console.log(`Banque partagée : ${st.sites} sites, ${st.items} éléments (getdesign bank search "…")`); }
       if (a.issues.length) console.log('\nÀ corriger :\n' + a.issues.map(x => `  ✖ ${x}`).join('\n'));
       if (a.tips.length) console.log('\nConseils :\n' + a.tips.map(x => `  • ${x}`).join('\n'));
       console.log(a.ok ? '\n✓ Recherche suffisante pour générer.' : '\nRecherche encore trop mince : les propositions seront génériques.');
@@ -435,7 +533,7 @@ try {
       for (const item of args._) {
         try {
           const isUrl = /^https?:\/\//i.test(item);
-          const research = { kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), patterns: args.pattern };
+          const research = { kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), circle: str(args.circle), patterns: args.pattern };
           const { ref, warnings, duplicate } = isUrl
             ? await importUrl(dir, item, { capture, note, tags, force: !!args.force, ...research })
             : importFile(dir, item, { url: typeof args.url === 'string' ? args.url : undefined, note, tags, ...research });
@@ -467,7 +565,7 @@ try {
       } else if (action === 'set') {
         if (ids.length !== 1) throw new Error('Usage : getdesign refs set <id> --keep "…" --avoid "…" [--note "…"] [--tags a,b] [--title "…"]');
         const fields = { keep: str(args.keep), avoid: str(args.avoid), note: str(args.note), title: str(args.title), url: str(args.url),
-          kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), addPatterns: args.pattern };
+          kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), circle: str(args.circle), addPatterns: args.pattern };
         if (typeof args.tags === 'string') fields.tags = args.tags.split(',').map(s => s.trim()).filter(Boolean);
         if (Object.values(fields).every(v => v === undefined)) throw new Error('Rien à modifier : donne --keep, --avoid, --pattern, --kind, --screen, --product, --verdict, --note, --tags, --title ou --url.');
         const r = updateRef(dir, ids[0], fields);

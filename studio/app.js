@@ -233,7 +233,9 @@ const pages = {
   typo(d) {
     const fams = groupEntries(d.tokens.font, ['font']);
     const sizes = groupEntries(d.tokens.fontSize, ['fontSize']).slice().reverse();
-    const sample = d.project?.direction?.these || d.project?.vision?.split(/[.!?]/)[0] || 'Un titre qui donne le ton de l\'app.';
+    // Textes d'aperçu tirés du projet (direction, vision), jamais d'un exemple générique.
+    const sample = d.project?.direction?.these || d.project?.vision?.split(/[.!?]/)[0] || d.config.name || 'Aa Bb Cc';
+    const bodySample = d.project?.vision || 'Remplis vision.md (/design-brief) : ce texte d\'aperçu sera celui de ton app.';
     return head('Typographie', 'Familles et échelle, rendues avec les tokens du projet.') + directionBanner(d) +
       `<div class="fam">${fams.map(f => `<div class="pv"><div class="type-meta">${esc(f.key)} · var(--${kebab(f.name)})</div>
         <div class="fam-big" style="font-family:var(--${kebab(f.name)})">Aa Gg</div>
@@ -243,22 +245,22 @@ const pages = {
       <div class="pv">${sizes.map(s => { const big = parseFloat(cssVar('--text-' + kebab(s.name.replace(/^fontSize-/, '')))) >= 1.75;
         return `<div class="type-row"><div class="type-meta">${esc(s.key.replace('fontSize.', ''))}<br>${esc(s.value)}</div>
         <div style="font-size:var(--text-${kebab(s.name.replace(/^fontSize-/, ''))});font-family:${big ? 'var(--font-display)' : 'var(--font-body)'};line-height:${big ? 'var(--leading-tight, 1.1)' : 'var(--leading-snug, 1.3)'};letter-spacing:${big ? 'var(--tracking-tight, 0)' : '0'};${big ? 'font-weight:600' : ''}">
-        ${big ? esc(sample) : 'Le corps de texte doit rester lisible sur de longues lignes, avec un interlignage confortable et un gris secondaire qui garde du contraste.'}</div></div>`; }).join('')}</div>`;
+        ${big ? esc(sample) : esc(bodySample)}</div></div>`; }).join('')}</div>`;
   },
 
   marque(d) {
     const tiles = f => ['bg', 'surface', 'fg'].map(b => `<div class="logo-tile" style="background:var(--color-${b})"><img src="/design/brand/${esc(f)}?v=${state.stamp}" alt="${esc(f)}"></div>`).join('');
     return head('Marque', 'Logos et assets de <code>design/brand/</code>, sur les fonds du projet.') +
       (d.brand.length ? d.brand.map(f => `<h2 class="sec">${esc(f)}</h2><div class="logos">${tiles(f)}</div>`).join('')
-        : `<div class="empty">Dépose ton logo (SVG de préférence) dans <code>design/brand/</code>, ou demande à Claude des propositions avec <code>/design-direction</code>.</div>`);
+        : `<div class="empty">Pas encore de logo pour ${esc(d.config.name || 'ton app')}. Dépose-le (SVG de préférence) dans <code>design/brand/</code>, ou demande à Claude des propositions avec <code>/design-direction</code>.</div>`);
   },
 
   composants(d) {
     const sp = groupEntries(d.tokens.space, ['space']);
     const rd = groupEntries(d.tokens.radius, ['radius']);
     const kit = `
-      <div class="pv"><div class="kit-l">Boutons</div><div class="k-row"><button class="k-btn p">Action principale</button><button class="k-btn s">Secondaire</button><button class="k-btn g">Annuler</button></div></div>
-      <div class="pv"><div class="kit-l">Champ</div><label class="k-lab">Libellé du champ<input class="k-in" placeholder="Texte d'exemple"><span class="k-help">Aide sous le champ.</span></label></div>
+      <div class="pv"><div class="kit-l">Boutons</div><div class="k-row"><button class="k-btn p">Principal</button><button class="k-btn s">Secondaire</button><button class="k-btn g">Discret</button></div></div>
+      <div class="pv"><div class="kit-l">Champ</div><label class="k-lab">Libellé<input class="k-in" placeholder="Saisie"><span class="k-help">Aide</span></label></div>
       <div class="pv"><div class="kit-l">Carte</div><div class="k-card"><div class="k-row" style="justify-content:space-between"><h4>Titre de carte</h4><span class="k-badge warn">Statut</span></div><p>Ligne de description secondaire</p><div class="k-row" style="margin-top:14px;justify-content:space-between"><span class="k-mono" style="font-size:var(--text-xl, 22px);font-weight:600">1 234,56</span><button class="k-btn s">Action</button></div></div></div>
       <div class="pv"><div class="kit-l">Badges</div><div class="k-row"><span class="k-badge">Neutre</span><span class="k-badge ok">Succès</span><span class="k-badge warn">Attention</span><span class="k-badge err">Erreur</span></div></div>
       <div class="pv"><div class="kit-l">Tableau</div><table class="k-table"><thead><tr><th>Nom</th><th>Date</th><th class="r">Valeur</th></tr></thead><tbody>
@@ -271,11 +273,15 @@ const pages = {
     const app = `<h2 class="sec">Composants de l'app <small>design/components/*.html</small></h2>` +
       (dir ? `<div class="cmp-row" style="margin-bottom:12px"><span class="m">Tirés de la direction retenue (${esc(dir.nom || dir.file)}) : boutons, cartes, listes… tels qu'ils y sont dessinés.</span><button class="btn sm" data-extract ${state.running ? 'disabled' : ''}>${d.components.length ? 'Ré-extraire' : 'Extraire les composants'}</button></div>` : '') +
       (state.log.length && state.extracting ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : '') +
-      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b>${c.template ? ' <span class="tag" title="Fichier livré par getdesign init : remplacé à l\'extraction">exemple du template, pas de ton app</span>' : ''}<a class="btn sm ghost" href="/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
+      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b><a class="btn sm ghost" href="/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
         <iframe src="/design/components/${esc(c.file)}?v=${state.stamp}" data-autoheight title="${esc(c.name)}"></iframe></div>`).join('')}</div>`
-        : `<div class="empty">${dir ? 'Clique « Extraire les composants » pour découper la direction retenue en composants réutilisables.' : 'Adopte une direction dans Versions : ses composants apparaîtront ici.'}</div>`);
-    return head('Composants', 'Les composants de ton app, rendus avec ses tokens, puis un kit générique pour contrôler les tokens.') + directionBanner(d) + app +
-      `<details class="kit-wrap" ${d.components.length ? '' : 'open'}><summary><h2 class="sec" style="display:inline-flex">Kit générique <small>exemples neutres pour contrôler les tokens, pas des composants de l'app</small></h2></summary><div class="kit" data-theme="${state.theme}">${kit}</div></details>`;
+        : `<div class="empty">${dir ? 'Aucun composant de ton app pour l\'instant. Clique « Extraire les composants » : la proposition retenue est découpée en composants réutilisables (lecteur, cartes, listes…), avec tes tokens. En ligne de commande : <code>getdesign components</code>.'
+          : 'Aucun composant de ton app pour l\'instant. Dans Versions, choisis une proposition puis « En faire la direction du projet » : tu pourras ensuite en extraire les composants ici. Quand Claude crée un composant pour l\'app, il l\'ajoute aussi dans <code>design/components/</code>.'}</div>`);
+    // Le kit générique (contenu neutre) ne sert qu'à contrôler des tokens encore par défaut : dès que le projet a
+    // sa direction ou ses propres tokens, on ne montre plus que les composants de l'app.
+    const showKit = d.project?.tokensDefault && !d.components.length;
+    return head('Composants', 'Les composants de ton app, rendus avec ses tokens.') + directionBanner(d) + app +
+      (showKit ? `<h2 class="sec">Contrôle des tokens <small>formes neutres, sans contenu : elles disparaissent dès que ton projet a sa direction</small></h2><div class="kit" data-theme="${state.theme}">${kit}</div>` : '');
   },
 
   versions(d) {

@@ -8,6 +8,10 @@ import { rootVars, googleFonts, applyVarsToTokens, screenOf, versionsByScreen, a
 import { parseComponents, extractComponents } from '../lib/components.js';
 import { startServer } from '../lib/server.js';
 import { tempDesign, serve, sse } from './helpers.js';
+import { listComponents, listBrand } from '../lib/context.js';
+import { init } from '../lib/init.js';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const TPL = join(dirname(fileURLToPath(import.meta.url)), '..', 'template', 'design');
 
@@ -119,6 +123,9 @@ test('composants : extraits de la direction retenue, avec les tokens, sans écra
   delete process.env.OPENAI_API_KEY; delete process.env.GEMINI_API_KEY;
   try {
     const dir = project();
+    // Un projet créé par une ancienne version de init a encore le bouton d'exemple : il ne compte pas.
+    cpSync(join(TPL, '..', 'legacy', 'components', 'boutons.html'), join(dir, 'components', 'boutons.html'));
+    assert.deepEqual(listComponents(dir), []);
     await assert.rejects(extractComponents(dir), /Aucune direction retenue/);
     await adoptDirection(dir, 'v-home', 'claude.html');
     const r = await extractComponents(dir);
@@ -157,4 +164,18 @@ test('Studio : choisir puis faire de la proposition la direction du projet', asy
     await post('/api/direction/revert', {});
     assert.doesNotMatch(await fetch(base + '/tokens.css').then(r => r.text()), /#B4532A/);
   } finally { await new Promise(ok => server.close(ok)); }
+});
+
+test('init : aucun exemple métier copié ; les anciens exemples ne s\'affichent plus', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'getdesign-init-'));
+  await init(root, {});
+  assert.deepEqual(readdirSync(join(root, 'design', 'components')).filter(f => !f.startsWith('.')), []);
+  assert.deepEqual(readdirSync(join(root, 'design', 'brand')).filter(f => !f.startsWith('.')), []);
+  const dir = join(root, 'design');
+  cpSync(join(TPL, '..', 'legacy', 'brand', 'logo.svg'), join(dir, 'brand', 'logo.svg'));
+  writeFileSync(join(dir, 'brand', 'mon-logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  assert.deepEqual(listBrand(dir), ['mon-logo.svg']);
+  // Aucun texte de facturation nulle part dans le Studio ni le template.
+  const studio = readFileSync(join(TPL, '..', '..', 'studio', 'app.js'), 'utf8');
+  assert.doesNotMatch(studio, /[Ff]acture|Atelier Nord|Studio Lumen|Maison Vey|camille@/);
 });

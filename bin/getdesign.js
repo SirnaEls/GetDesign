@@ -22,7 +22,8 @@ import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } f
 const HELP = `
 getdesign : ton design system vit dans le repo, l'IA le respecte.
 
-  getdesign init [dossier]        Crée /design + installe les skills Claude Code
+  getdesign init [dossier]        Crée /design + installe les skills Claude Code et le MCP
+      --no-register               Ne pas l'ajouter aux projets du Studio (copie de test)
   getdesign studio [--port 4321]  Lance le Studio local (rafraîchi en live). Un seul Studio pour
                                   toutes tes apps : depuis le dossier d'une app, il l'enregistre et
                                   l'ouvre ; si un Studio tourne déjà, il lui confie ce projet.
@@ -186,14 +187,14 @@ function designDir() {
   throw new Error(`Projet inconnu : ${args.project}. Liste : getdesign projects`);
 }
 const FLAGS = {
-  init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
+  init: ['force', 'register'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
   compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore', 'screen', 'directions', 'pro', 'yes'],
   estimate: ['only', 'judge', 'images', 'diverge', 'critic', 'directions', 'pro'],
   project: [], adopt: ['direction', 'screen'], direction: [], components: ['force'],
   taste: [], library: ['family', 'note', 'screen', 'resume', 'kind'], bench: ['version', 'only', 'bare', 'reason', 'capture'],
   fuse: ['keep', 'note', 'capture'],
   research: [], assets: ['role', 'name', 'credit', 'url'],
-  import: ['capture', 'url', 'note', 'tags', 'force', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
+  import: ['capture', 'url', 'note', 'tags', 'force', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle', 'keep', 'avoid'],
   refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
@@ -205,17 +206,19 @@ for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
 FLAGS.projects = ['name', 'init'];
 const unknown = FLAGS[cmd] ? Object.keys(args).filter(k => k !== '_' && k !== 'help' && !FLAGS[cmd].includes(k)) : [];
 if (unknown.length) {
-  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open', 'diverge', 'critic', 'explore'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
+  console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open', 'diverge', 'critic', 'explore', 'register'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
   process.exit(1);
 }
 
 try {
-  if (args.help || rest.includes('-h')) { console.log(HELP); process.exit(0); }
-  switch (cmd) {
+  // Pas de process.exit après un gros console.log : sur macOS, une sortie redirigée vers un pipe serait coupée.
+  if (args.help || rest.includes('-h')) console.log(HELP);
+  else switch (cmd) {
     case 'init':
       await init(resolve(args._[0] || '.'), { force: !!args.force });
       // Le Studio connaît tout de suite ce projet (aucun fichier déplacé : juste son chemin dans ~/.getdesign).
-      try { const { project } = registerProject(resolve(args._[0] || '.'), { touch: false }); console.log(`  Projet du Studio : ${project.name} (${project.id})`); } catch {}
+      // --no-register : copie de test, sandbox… à ne pas montrer dans le Studio.
+      if (args.register !== false) try { const { project } = registerProject(resolve(args._[0] || '.'), { touch: false }); console.log(`  Projet du Studio : ${project.name} (${project.id})`); } catch {}
       break;
     case 'studio':
     case 'dev': {
@@ -533,7 +536,7 @@ try {
       for (const item of args._) {
         try {
           const isUrl = /^https?:\/\//i.test(item);
-          const research = { kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), circle: str(args.circle), patterns: args.pattern };
+          const research = { kind: str(args.kind), screen: str(args.screen), product: str(args.product), verdict: str(args.verdict), circle: str(args.circle), patterns: args.pattern, keep: str(args.keep), avoid: str(args.avoid) };
           const { ref, warnings, duplicate } = isUrl
             ? await importUrl(dir, item, { capture, note, tags, force: !!args.force, ...research })
             : importFile(dir, item, { url: typeof args.url === 'string' ? args.url : undefined, note, tags, ...research });
@@ -582,5 +585,5 @@ try {
   }
 } catch (e) {
   console.error('✖ ' + (e.message || e));
-  process.exit(1);
+  process.exitCode = 1;
 }

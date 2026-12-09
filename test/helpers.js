@@ -5,6 +5,9 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+// La bibliothèque partagée vit dans ~/.getdesign : les tests utilisent un dossier temporaire.
+process.env.GETDESIGN_HOME = mkdtempSync(join(tmpdir(), 'getdesign-home-'));
+
 /** Lance un serveur local ; handler(req, body, res). Renvoie { url, close, requests }. */
 export async function serve(handler) {
   const requests = [];

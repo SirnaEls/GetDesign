@@ -269,3 +269,59 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .vcard.kept { outline: 2px solid var(--st-ok); }
 .btn.on { background: var(--st-line); }
 .fuse { margin-top: 14px; }
+
+/* Goût, critique visuelle, bibliothèque, banc d'essai */
+.tag.explore { color: var(--st-ok, #2f7d4f); }
+.critic { padding: 6px 12px; font-size: 12px; border-bottom: 1px solid var(--st-line); color: var(--st-ink-3); }
+.critic summary { cursor: pointer; }
+.critic.warn summary { color: var(--st-hot); font-weight: 600; }
+.critic div { margin-top: 4px; }
+.vcard-why { display: flex; gap: 8px; padding: 0 10px 10px; align-items: center; flex-wrap: wrap; }
+.vcard-why .reason { flex: 1; min-width: 220px; font-size: 13px; }
+.libsave { display: flex; gap: 6px; align-items: center; }
+.libsave select { width: auto; font-size: 12px; }
+.bench-score { display: flex; gap: 32px; padding: 14px 16px; margin-bottom: 14px; align-items: end; flex-wrap: wrap; }
+.bench-score .big { font-size: 32px; font-weight: 600; letter-spacing: -.02em; }
+.bench-score .m, .m { font-size: 12px; color: var(--st-ink-3); }
+.bgrid { display: grid; gap: 16px; margin-top: 16px; }
+.bsides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+.bside-h { font: 12px var(--st-mono); margin-bottom: 6px; }
+.vcard-why [data-bench-reason] { flex: 1; min-width: 200px; }
+.fam-grid { display: grid; gap: 10px; margin-top: 12px; }
+.fam summary { cursor: pointer; padding: 12px 14px; }
+.fam > .md, .fam > .lib-refs, .fam > .btn { margin: 0 14px 12px; }
+.lib-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.lib-ref { margin: 0; font-size: 12px; }
+.lib-ref img { width: 100%; aspect-ratio: 4/3; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--st-line); }
+
+/* Vue projet, versions par écran, direction */
+.banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; }
+.banner.warn { border-color: var(--st-hot); color: var(--st-ink); }
+.pill { font: 11px var(--st-mono); padding: 2px 8px; border-radius: 999px; background: var(--st-sunken); color: var(--st-ink-3); white-space: nowrap; }
+.pill.ok { color: var(--st-ok, #2f7d4f); background: color-mix(in srgb, var(--st-ok, #2f7d4f) 12%, transparent); }
+.pill.wip { color: #9a6b00; background: color-mix(in srgb, #d9a400 14%, transparent); }
+.pgrid { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+@media (max-width: 900px) { .pgrid { grid-template-columns: 1fr; } }
+.pcard { padding: 16px; display: grid; gap: 12px; align-content: start; }
+.pdir b { font-size: 18px; }
+.pfonts { display: flex; gap: 24px; flex-wrap: wrap; }
+.ptodo { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.pscreens { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.pscreen { display: block; color: inherit; text-decoration: none; overflow: hidden; }
+.pscreen img, .pscreen-ph { width: 100%; aspect-ratio: 4/3; object-fit: cover; object-position: top; display: grid; place-items: center; background: var(--st-sunken); color: var(--st-ink-3); font-size: 12px; border-bottom: 1px solid var(--st-line); }
+.pscreen-b { padding: 10px 12px; display: grid; gap: 4px; }
+.pscreen-t { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.pscreen-r { font-size: 12px; font-style: italic; }
+.prefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.pref { text-align: left; padding: 0; overflow: hidden; cursor: pointer; }
+.pref img { width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; display: block; }
+.pref-b { padding: 10px 12px; display: grid; gap: 4px; font-size: 13px; }
+.pref-p { font-size: 12px; color: var(--st-ink-2, inherit); }
+.vscreens { display: grid; gap: 10px; margin: 16px 0; }
+.vscreen { border-left: 2px solid var(--st-line); padding-left: 12px; }
+.vscreen.on { border-left-color: var(--st-ink); }
+.vscreen-h { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.vscreen .vlist { margin: 0; }
+.decision { padding: 12px 14px; display: grid; gap: 6px; font-size: 13px; margin-bottom: 10px; }
+.vtools { display: flex; justify-content: flex-end; margin-bottom: 8px; font-size: 13px; }
+.kit-wrap > summary { cursor: pointer; list-style: none; }

@@ -1,6 +1,6 @@
 {
   "name": "getdesign",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Design system qui tient dans le repo : skills Claude Code + Studio local + comparaison multi-modèles (Claude, GPT, Gemini).",
   "type": "module",
   "bin": { "getdesign": "bin/getdesign.js" },

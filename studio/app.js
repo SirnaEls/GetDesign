@@ -10,7 +10,7 @@ const withP = path => PID && path.startsWith('/api/') && !path.startsWith('/api/
 const api = async (path, opts = {}) => {
   const r = await fetch(withP(path), { headers: { 'content-type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, kind: j.kind, data: j });
   return j;
 };
 
@@ -19,6 +19,10 @@ const ROUTES = [
   ['marque', 'Marque'], ['composants', 'Composants'], ['versions', 'Versions'], ['banc', 'Banc d\'essai'], ['gout', 'Goût & familles'], ['regles', 'Règles'],
 ];
 const LABEL = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', fusion: 'Fusion' };
+/** Nom d'une proposition : "gemini-2" → "Gemini · direction 2" (libellés de meta.json sinon). */
+const labelOf = (k, v) => v?.labels?.[k] || LABEL[k] || String(k).replace(/^(claude|gpt|gemini)-(\d+)$/, (_, p, n) => `${LABEL[p]} · direction ${n}`).replace(/^fusion-(\d+)$/, 'Fusion $1');
+const usd = x => x == null ? '?' : x > 0 && x < 0.01 ? '< 0,01 $' : `${Number(x).toFixed(2).replace('.', ',')} $`;
+const price = m => `${String(m.in).replace('.', ',')} / ${String(m.out).replace('.', ',')} $`;
 const state = {
   data: null, theme: '', stamp: Date.now(), version: null, focus: null, viewport: 'desktop',
   log: [], running: false, pending: false, imports: [], colorTried: new Set(),
@@ -95,9 +99,42 @@ const directionBanner = d => {
   return '';
 };
 
+// Réglages Gemini de la comparaison : nombre de directions, modèle économique, modèle puissant et son usage.
+// Enregistrés dans design.config.json dès qu'ils changent ; le coût estimé suit.
+function modelsRow(d) {
+  const cat = d.catalogue || [];
+  const opt = (sel) => {
+    const list = cat.some(m => m.id === sel) ? cat : [...cat, { id: sel, label: sel, tier: 'personnalisé' }];
+    return list.map(m => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.label)} · ${esc(m.tier)}${m.in !== undefined ? ` · ${price(m)}/M` : ''}</option>`).join('');
+  };
+  if ((d.active || []).length > 1 || !(d.active || ['gemini']).includes('gemini')) return '';
+  return `<div class="cmp-row models-row" style="margin:8px 0;gap:12px;flex-wrap:wrap;align-items:flex-end">
+    <label class="field" style="margin:0"><span class="label">Directions</span><select class="f" name="directions" data-model-cfg>${[2, 3, 4].map(n => `<option ${n === d.directions ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="field" style="margin:0;flex:1;min-width:220px"><span class="label">Modèle (lectures, critique${d.pro === 'off' ? ', rendus' : ''})</span><select class="f" name="gemini" data-model-cfg>${opt(d.models?.gemini)}</select></label>
+    <label class="field" style="margin:0"><span class="label">Modèle puissant</span><select class="f" name="pro" data-model-cfg>
+      <option value="off" ${d.pro === 'off' ? 'selected' : ''}>Non</option><option value="render" ${d.pro === 'render' ? 'selected' : ''}>Pour les rendus</option><option value="all" ${d.pro === 'all' ? 'selected' : ''}>Partout</option></select></label>
+    ${d.pro !== 'off' ? `<label class="field" style="margin:0;flex:1;min-width:220px"><span class="label">Lequel</span><select class="f" name="geminiPro" data-model-cfg>${opt(d.models?.geminiPro)}</select></label>` : ''}
+  </div>`;
+}
+
+let estimateTimer = null;
+/** Coût estimé de la comparaison telle que réglée (aucun appel modèle). */
+function refreshEstimate(delay = 300) {
+  clearTimeout(estimateTimer);
+  estimateTimer = setTimeout(async () => {
+    const f = $('#cmp-form'); if (!f) return;
+    const fd = new FormData(f);
+    try {
+      state.estimate = await api('/api/estimate', { method: 'POST', body: { task: fd.get('task') || '', only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images'), diverge: !!fd.get('diverge') } });
+      const el = $('#cost-est');
+      if (el) el.textContent = `Coût estimé : ${state.estimate.text} · ${state.estimate.calls.min}${state.estimate.calls.max > state.estimate.calls.min ? `–${state.estimate.calls.max}` : ''} appels`;
+    } catch {}
+  }, delay);
+}
+
 // Résumé de la décision d'une comparaison : choix final, gardées et rejetées avec leurs raisons.
 function decision(d, cur, keys, fbOf) {
-  const name = k => esc(LABEL[k] || k);
+  const name = k => esc(labelOf(k, cur));
   const reason = k => fbOf(k).reason || fbOf(k).comment || '';
   const adoptedKey = cur.adopted?.replace(/\.html$/, '');
   const dir = d.project?.direction;
@@ -123,7 +160,7 @@ const pages = {
       return `<a class="panel pscreen" href="#versions" data-goto-screen="${esc(s.screen)}">
         ${f?.png ? `<img src="${B}/design/${esc(f.png)}?v=${state.stamp}" alt="" loading="lazy">` : `<div class="pscreen-ph">${s.versions.length ? `${s.versions.length} comparaison${s.versions.length > 1 ? 's' : ''}` : 'rien encore'}</div>`}
         <div class="pscreen-b"><div class="pscreen-t"><b>${esc(s.screen)}</b><span class="pill ${cls}">${label}</span></div>
-        ${f ? `<div class="m">${esc(LABEL[f.file.replace(/\.html$/, '')] || f.file)}${f.reading?.nom ? ` · « ${esc(f.reading.nom)} »` : ''}${f.reading?.famille ? ` · ${esc(f.reading.famille)}` : ''}</div>${f.reason ? `<div class="pscreen-r">${esc(f.reason)}</div>` : ''}` : ''}</div></a>`;
+        ${f ? `<div class="m">${esc(labelOf(f.file.replace(/\.html$/, '')))}${f.reading?.nom ? ` · « ${esc(f.reading.nom)} »` : ''}${f.reading?.famille ? ` · ${esc(f.reading.famille)}` : ''}</div>${f.reason ? `<div class="pscreen-r">${esc(f.reason)}</div>` : ''}` : ''}</div></a>`;
     };
     return head(esc(p.name || 'Projet'), p.vision ? esc(p.vision) : 'Remplis la vision avec <code>/design-brief</code>.') +
       `<div class="pgrid">
@@ -294,21 +331,23 @@ const pages = {
     const form = `<form class="panel cmp" id="cmp-form">
         <div class="cmp-row" style="margin-bottom:8px"><label class="field" style="flex:1;margin:0"><span class="label">Écran du parcours</span><input class="f" name="screen" list="screens-dl" value="${esc(state.screen || '')}" placeholder="Ex : Accueil, Lecteur, Recherche…"></label>
           <datalist id="screens-dl">${(d.screens || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
-        <textarea class="f" name="task" rows="3" placeholder="Décris l'écran et son contenu, pas le design. Ex : Écran d'accueil pour un pratiquant qui ouvre l'app pour lancer vite une sourate : reprise de la dernière écoute, 8 récitateurs, navigation basse. Mobile 390px." required></textarea>
-        <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap">
-          ${['claude', 'gpt', 'gemini'].map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}" title="${avail.includes(p) ? '' : 'Clé API absente du .env'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('')}
+        <textarea class="f" name="task" rows="3" placeholder="Décris l'écran et son contenu, pas le design. Ex : Écran d'accueil pour un pratiquant qui ouvre l'app pour lancer vite une sourate : reprise de la dernière écoute, 8 récitateurs, navigation basse. Mobile 390px." required>${esc(state.task || '')}</textarea>
+        ${modelsRow(d)}
+        <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+          ${(d.active || []).length > 1 ? (d.active || []).map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}" title="${avail.includes(p) ? '' : 'Clé API absente du .env'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('') : ''}
           <label class="chk"><input type="checkbox" name="diverge" checked> Lectures divergentes</label>
           <label class="chk"><input type="checkbox" name="judge" checked> Critique du juge</label>
           <label class="chk"><input type="checkbox" name="images" checked> Joindre les images du moodboard</label></div>
-          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Comparer'}</button></div>
-        ${!avail.length ? `<div class="hint">Ajoute <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> et/ou <code>GEMINI_API_KEY</code> dans le <code>.env</code> du projet, puis relance le Studio.</div>` : ''}
+          <div style="display:flex;gap:12px;align-items:center"><span class="m" id="cost-est" title="Estimation avant lancement (±40 %, réflexion comprise). Aucun appel n'est fait pour l'estimer.">${state.estimate ? `Coût estimé : ${esc(state.estimate.text)} · ${state.estimate.calls.min}${state.estimate.calls.max > state.estimate.calls.min ? `–${state.estimate.calls.max}` : ''} appels` : 'Coût estimé : …'}</span>
+          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Comparer'}</button></div></div>
+        ${!avail.length ? `<div class="hint">Ajoute <code>GEMINI_API_KEY</code> dans le <code>.env</code> du projet (clé sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>), puis relance le Studio.</div>` : ''}
         ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}
       </form>`;
     const vs = d.versions;
-    if (!vs.length) return head('Versions', 'Claude, GPT et Gemini lisent le même contexte, chacun à sa façon, puis rendent leur lecture.') + form + `<div class="empty" style="margin-top:18px">Aucune version. Lance une comparaison ci-dessus, ou depuis Claude Code avec <code>/design-compare</code>.</div>`;
+    if (!vs.length) return head('Versions', 'Gemini propose plusieurs directions vraiment différentes à partir du même contexte : chacune écrit sa lecture, en s\'écartant des précédentes, puis la rend.') + form + `<div class="empty" style="margin-top:18px">Aucune version. Lance une comparaison ci-dessus, ou depuis Claude Code avec <code>/design-compare</code>.</div>`;
     const cur = (state.follow ? vs[0] : vs.find(v => v.id === state.version)) || vs[0]; state.version = cur.id;
-    const order = ['claude', 'gpt', 'gemini', 'fusion'];
-    const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
+    const order = [...(cur.order || []), 'claude', 'gpt', 'gemini', 'fusion'];
+    const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...Object.keys(cur.status || {}).filter(k => k !== 'critique'), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
     const fbOf = k => cur.feedback?.[k + '.html'] || {};
     const visible = state.hideRejected ? keys.filter(k => fbOf(k).verdict !== 'reject') : keys;
     const shown = state.focus && keys.includes(state.focus) ? [state.focus] : visible;
@@ -332,7 +371,7 @@ const pages = {
       const lib = fb.verdict === 'keep' ? `<div class="libsave"><select class="f" data-lib-family>${fams.map(f => `<option value="${esc(f.id)}" ${fam?.id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select><button class="btn sm ghost" data-lib>Ajouter à la bibliothèque</button></div>` : '';
       const reading = rd ? `<div class="reading">${tags}<b>« ${esc(rd.nom || '')} »</b> ${esc(rd.these || '')}<div class="reading-m">${esc(rd.structure?.archetype || '')}${rd.signature ? ` · signature : ${esc(rd.signature)}` : ''}${(rd.ancrages || []).length ? ` · d'après ${esc(rd.ancrages.map(a => a.reference).join(', '))}` : ''}${rd._proche ? ` · ⚠ proche d'une autre : ${esc(rd._proche)}` : ''}</div></div>` : '';
       return `<div class="panel vcard ${cur.adopted === file ? 'adopted' : ''} ${fb.verdict === 'reject' ? 'rejected' : ''} ${fb.verdict === 'keep' ? 'kept' : ''}" data-file="${esc(file)}">
-        <div class="vcard-h"><div><b>${esc(LABEL[k] || k)}</b> <span class="m">${esc(cur.models?.[k] || '')}</span></div>
+        <div class="vcard-h"><div><b>${esc(labelOf(k, cur))}</b> <span class="m">${esc(cur.models?.[k] || '')}${cur.divergence?.reprises?.includes(k) ? ' · refaite (trop proche)' : ''}</span></div>
           <div style="display:flex;gap:4px">
           <button class="btn sm ghost ${fb.verdict === 'keep' ? 'on' : ''}" data-verdict="keep" title="À garder pour la fusion">Garder</button>
           <button class="btn sm ghost ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre">Rejeter</button>
@@ -343,17 +382,18 @@ const pages = {
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
           <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
     };
-    return head('Versions', 'Chaque modèle rend sa propre lecture du contexte. Garde ou rejette chaque proposition, commente, puis fusionne seulement ce que tu as choisi. Claude lit tes retours dans <code>meta.json</code>.',
+    return head('Versions', 'Chaque direction rend sa propre lecture du contexte. Garde ou rejette chaque proposition, commente, puis fusionne seulement ce que tu as choisi. Claude Code lit tes retours dans <code>meta.json</code>.',
       `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
       form +
-      `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ ${esc(LABEL[g.final.file.replace(/\.html$/, '')] || g.final.file)}</span>` : '<span class="pill wip">à choisir</span>'}</div>
-        <div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.proposals.length} prop.${v.adopted ? ` · ✓ ${esc(LABEL[v.adopted.replace(/\.html$/, '')] || v.adopted)}` : ''}${v.kept.length ? ` · ${v.kept.length} gardée${v.kept.length > 1 ? 's' : ''}` : ''}${v.rejected.length ? ` · ${v.rejected.length} rejetée${v.rejected.length > 1 ? 's' : ''}` : ''}</div></button>`).join('')}</div></div>`).join('')}</div>` +
+      `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ ${esc(labelOf(g.final.file.replace(/\.html$/, '')))}</span>` : '<span class="pill wip">à choisir</span>'}</div>
+        <div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))} · ${v.proposals.length} prop.${v.adopted ? ` · ✓ ${esc(labelOf(v.adopted.replace(/\.html$/, '')))}` : ''}${v.kept.length ? ` · ${v.kept.length} gardée${v.kept.length > 1 ? 's' : ''}` : ''}${v.rejected.length ? ` · ${v.rejected.length} rejetée${v.rejected.length > 1 ? 's' : ''}` : ''}</div></button>`).join('')}</div></div>`).join('')}</div>` +
       decision(d, cur, keys, fbOf) +
+      (cur.cost || cur.divergence ? `<div class="m" style="margin:8px 0">${cur.cost ? `Coût réel : ${usd(cur.cost.usd)}${cur.estimate?.max != null ? ` (estimé ${usd(cur.estimate.min)} à ${usd(cur.estimate.max)})` : ''} · ${cur.cost.calls} appels` : ''}${cur.divergence ? ` · divergence vérifiée : similarité max ${Math.max(0, ...(cur.divergence.pairs || []).map(x => x.similarite))}/10${cur.divergence.reprises?.length ? `, ${cur.divergence.reprises.length} rendu(s) refait(s)` : ''}` : ''}</div>` : '') +
       `<div class="vtools"><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` +
       `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
       `<form class="panel cmp fuse" id="fuse-form"><div class="cmp-row"><div style="flex:1;display:grid;gap:8px">
         <span class="label">Fusionner ce que tu as choisi</span>
-        <input class="f" name="keep" placeholder="Axe par axe, ex : structure:gemini, palette:claude, typo:claude (vide : les propositions « Garder »)">
+        <input class="f" name="keep" placeholder="Axe par axe, ex : structure:gemini-1, palette:gemini-3, typo:gemini-2 (vide : les propositions « Garder »)">
         <input class="f" name="note" placeholder="Consigne en plus (facultatif)"></div>
         <button class="btn primary" ${state.running ? 'disabled' : ''}>Fusionner</button></div></form>` +
       (cur.judge ? `<article class="panel judge md"><div class="doc-meta"><span class="label">Critique du juge</span><code>judge.md</code></div>${md(cur.judge)}</article>` : '');
@@ -367,7 +407,7 @@ const pages = {
     const form = `<form class="panel cmp" id="bench-form">
       <textarea class="f" name="task" rows="2" placeholder="La même demande que pour une comparaison. getdesign et un prompt à froid (même modèle, même brief, rien d'autre) la rendent ; tu votes sans savoir lequel est lequel."></textarea>
       <div class="cmp-row"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-        ${['claude', 'gpt', 'gemini'].map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('')}
+        ${(d.active || []).length > 1 ? (d.active || []).map(p => `<label class="chk ${avail.includes(p) ? '' : 'dis'}"><input type="checkbox" name="m" value="${p}" ${avail.includes(p) ? 'checked' : 'disabled'}> ${LABEL[p]}</label>`).join('') : ''}
         <select class="f" name="version" style="max-width:280px"><option value="">Nouvelle comparaison</option>${d.versions.map(v => `<option value="${esc(v.id)}">Réutiliser : ${esc((v.task || v.id).slice(0, 50))}</option>`).join('')}</select></div>
         <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'En cours…' : 'Lancer le banc'}</button></div>
       ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}</form>`;
@@ -426,6 +466,7 @@ function render() {
   for (const el of document.querySelectorAll('.pv, .pair, .logo-tile')) { if (state.theme) el.dataset.theme = state.theme; }
   scrollTo(0, y);
   sizeFrames();
+  if (r === 'versions' && $('#cmp-form')) refreshEstimate(state.estimate ? 400 : 0);
 }
 
 function sizeFrames() {
@@ -615,10 +656,21 @@ document.addEventListener('focusout', e => {
   setTimeout(() => { if (state.pending && !$('#main').contains(document.activeElement)) render(); }, 0);
 });
 
-document.addEventListener('input', e => { if (e.target.id === 'manual-url') state.manualUrl = e.target.value; });
+document.addEventListener('input', e => {
+  if (e.target.id === 'manual-url') state.manualUrl = e.target.value;
+  if (e.target.closest?.('#cmp-form') && e.target.name === 'task') { state.task = e.target.value; refreshEstimate(600); }
+});
 
 document.addEventListener('change', async e => {
   if (e.target.matches('[data-hide-rejected]')) { state.hideRejected = e.target.checked; return render(); }
+  if (e.target.matches('[data-model-cfg]')) {
+    try { await api('/api/config/models', { method: 'POST', body: { [e.target.name]: e.target.name === 'directions' ? Number(e.target.value) : e.target.value } }); toast('Réglage enregistré dans design.config.json'); }
+    catch (err) { toast(err.message, true); }
+    e.target.blur();
+    await load();
+    return refreshEstimate(0);
+  }
+  if (e.target.closest?.('#cmp-form') && e.target.type === 'checkbox') return refreshEstimate(0);
   if (e.target.id === 'file-in') return addFiles([...e.target.files]);
   if (e.target.matches('input[type=color][data-token]')) {
     await api('/api/token', { method: 'PATCH', body: { key: e.target.dataset.token, value: e.target.value.toUpperCase() } });
@@ -656,8 +708,15 @@ document.addEventListener('submit', async e => {
   }
   if (e.target.id === 'cmp-form') {
     state.running = true; state.follow = true; state.log = ['Lancement…']; render();
-    try { await api('/api/compare', { method: 'POST', body: { task: fd.get('task'), screen: fd.get('screen'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images'), diverge: !!fd.get('diverge') } }); }
-    catch (err) { state.running = false; toast(err.message, true); render(); }
+    const body = { task: fd.get('task'), screen: fd.get('screen'), only: fd.getAll('m'), judge: !!fd.get('judge'), images: !!fd.get('images'), diverge: !!fd.get('diverge') };
+    try { await api('/api/compare', { method: 'POST', body }); state.task = ''; }
+    catch (err) {
+      // Au-dessus du plafond generation.maxCostUsd : on demande avant de dépenser.
+      if (err.kind === 'cost' && confirm(`${err.message}\n\nLancer quand même ?`)) {
+        try { await api('/api/compare', { method: 'POST', body: { ...body, force: true } }); state.task = ''; return; } catch (e2) { err = e2; }
+      }
+      state.running = false; toast(err.message, true); render();
+    }
   }
 });
 

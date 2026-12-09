@@ -16,7 +16,7 @@ La commande `family` crée `~/.getdesign/library/families/<id>.md` : complète-l
 
 ## Bibliothèque (partagée entre projets)
 ```bash
-getdesign library save <version> claude.html [--family editorial]   # proposition gardée (capture + lecture)
+getdesign library save <version> gemini-2.html [--family editorial]   # proposition gardée (capture + lecture)
 getdesign library add <id-ref> --family brutaliste                  # référence du moodboard
 getdesign library use --family editorial [--screen "Lecteur"]       # copie dans le moodboard de ce projet
 getdesign library remove <id>

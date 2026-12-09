@@ -21,23 +21,26 @@
     }
   ],
   "models": {
-    "claude": "claude-opus-5-5",
-    "gpt": "gpt-6.2-astra",
-    "gemini": "gemini-4-neon",
-    "judge": "claude"
+    "gemini": "gemini-3.8-flash",
+    "geminiPro": "gemini-4-neon",
+    "judge": "gemini"
   },
   "generation": {
+    "directions": 3,
+    "pro": "off",
     "effort": "high",
     "maxTokens": {
-      "claude": 64000,
-      "gpt": 64000,
       "gemini": 65536
     },
-    "timeoutMinutes": 15
+    "timeoutMinutes": 15,
+    "maxCostUsd": null
   },
   "research": {
     "minPerScreen": 3,
     "minProducts": 5,
     "maxMarketing": 0.2
-  }
+  },
+  "providers": [
+    "gemini"
+  ]
 }

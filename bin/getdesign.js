@@ -3,7 +3,7 @@ import { resolve, join } from 'node:path';
 import { init } from '../lib/init.js';
 import { startServer } from '../lib/server.js';
 import { buildTokens } from '../lib/tokens.js';
-import { compare, fuse } from '../lib/compare.js';
+import { compare, fuse, estimateCompare, estimateLine, formatUsd } from '../lib/compare.js';
 import { auditResearch, addAsset, removeAsset } from '../lib/research.js';
 import { listAssets } from '../lib/context.js';
 import { findDesignDir, loadEnv, readConfig } from '../lib/context.js';
@@ -14,7 +14,7 @@ import { writeTasteMd, tasteProfile } from '../lib/taste.js';
 import { runBench, listBenches, vote, benchScore } from '../lib/bench.js';
 import { projectSummary, adoptProposal, adoptDirection, revertDirection } from '../lib/project.js';
 import { extractComponents } from '../lib/components.js';
-import { checkProvider, DEFAULT_MODELS, PROVIDERS } from '../lib/models.js';
+import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } from '../lib/models.js';
 
 const HELP = `
 getdesign : ton design system vit dans le repo, l'IA le respecte.
@@ -30,13 +30,18 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
   --project <id>                  Avec n'importe quelle commande : vise ce projet depuis n'importe où
                                   (ex : getdesign compare "…" --project quranpwa)
   getdesign tokens                Génère design/build (CSS vars, thème Tailwind v4, JSON)
-  getdesign compare "<demande>"   Claude, GPT et Gemini lisent le même contexte : chacun écrit
-                                  d'abord sa lecture (le 2e et le 3e doivent s'écarter des
-                                  précédentes), puis la rend en HTML. Captures réelles, puis
-                                  critique comparative du juge (sans fusion).
+  getdesign compare "<demande>"   Gemini propose 3 directions vraiment différentes : chacune écrit
+                                  d'abord sa lecture (la 2e et la 3e doivent s'écarter des
+                                  précédentes, avec des familles de design pas encore prises et une
+                                  température plus haute), puis la rend en HTML. Captures réelles,
+                                  juge de divergence (refait un rendu trop proche), critique
+                                  comparative (sans fusion). Coût estimé affiché avant de lancer.
                                   Décris l'écran et son contenu, pas le design : sinon les
-                                  trois modèles exécutent la même consigne.
-      --only claude,gemini        Limiter les modèles
+                                  directions exécutent la même consigne.
+      --directions 3              Nombre de directions (2 à 6)
+      --pro render|all|off        Modèle puissant (models.geminiPro) pour les rendus, ou partout
+      --yes                       Passe outre le plafond generation.maxCostUsd
+      --only claude,gemini        Fournisseurs (seulement si tu as réactivé Claude ou GPT)
       --no-judge                  Pas de critique
       --no-images                 Ne pas envoyer les images du moodboard
       --no-diverge                Une seule étape, sans lectures (ancien comportement)
@@ -46,8 +51,10 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
       --no-critic                 Pas de critique visuelle avant présentation
       --no-explore                Pas de piste d'exploration (toutes les lectures voient le goût)
                                   Lance les comparaisons l'une après l'autre (quotas API)
+  getdesign estimate "<demande>"  Coût estimé d'une comparaison, sans rien lancer
+      --directions 3  --pro render|all|off
   getdesign fuse [version]        Combine ce que TU as choisi (dernière comparaison par défaut)
-      --keep "structure:gemini,palette:claude,typo:claude"
+      --keep "structure:gemini-1,palette:gemini-3,typo:gemini-3"
                                   Axe par axe ; sans --keep : les propositions marquées
                                   « Garder » dans le Studio, jamais les « Rejeter »
       --note "…"                  Consigne en plus
@@ -111,11 +118,13 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
 Le Studio occupe son terminal tant qu'il tourne : lance-le dans un terminal à part,
 pas avec « ! » dans Claude Code.
 
-Clés API (variables d'environnement ou fichier .env à la racine) :
-  ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
+Clé API (variable d'environnement ou fichier .env à la racine) :
+  GEMINI_API_KEY (https://aistudio.google.com/apikey). Modèles dans design/design.config.json :
+  "models": { "gemini": "gemini-3.8-flash", "geminiPro": "gemini-4-neon" }, "generation": { "pro": "off" }.
+  Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
+const BOOL_FLAGS = new Set(['yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -134,6 +143,13 @@ function parseArgs(argv) {
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
+/** --directions et --pro, communs à compare et estimate. */
+function costFlags() {
+  const o = {};
+  if (args.directions !== undefined) { const n = Number(args.directions); if (!(n >= 1 && n <= 6)) throw new Error('--directions : un nombre entre 1 et 6'); o.directions = n; }
+  if (args.pro !== undefined) { const p = args.pro === true ? 'render' : String(args.pro); if (!['off', 'render', 'all'].includes(p)) throw new Error('--pro : off, render ou all'); o.pro = p; }
+  return o;
+}
 const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
 /** Dossier design de la commande : --project <id|dossier> (depuis n'importe où), sinon le dossier courant. */
@@ -149,7 +165,8 @@ function designDir() {
 }
 const FLAGS = {
   init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
-  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore', 'screen'],
+  compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore', 'screen', 'directions', 'pro', 'yes'],
+  estimate: ['only', 'judge', 'images', 'diverge', 'critic', 'directions', 'pro'],
   project: [], adopt: ['direction', 'screen'], direction: [], components: ['force'],
   taste: [], library: ['family', 'note', 'screen', 'resume', 'kind'], bench: ['version', 'only', 'bare', 'reason', 'capture'],
   fuse: ['keep', 'note', 'capture'],
@@ -223,14 +240,27 @@ try {
       const task = args._.join(' ').trim();
       if (!task) throw new Error('Donne une demande, ex : getdesign compare "Hero de la landing page"');
       const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
-      if (/#[0-9a-f]{6}\b/i.test(task) && /strict|impos|exact/i.test(task)) console.log('⚠ Ta demande impose déjà des couleurs exactes : les trois modèles vont converger. Décris l\'écran et son contenu ; mets les choix de design dans tokens.json ou rules.md.');
+      if (/#[0-9a-f]{6}\b/i.test(task) && /strict|impos|exact/i.test(task)) console.log('⚠ Ta demande impose déjà des couleurs exactes : les directions vont converger. Décris l\'écran et son contenu ; mets les choix de design dans tokens.json ou rules.md.');
       const res = await compare(dir, task, {
-        only, judge: args.judge !== false, images: args.images !== false, label: str(args.label), screen: str(args.screen),
+        only, ...costFlags(), force: !!args.yes, judge: args.judge !== false, images: args.images !== false, label: str(args.label), screen: str(args.screen),
         diverge: args.diverge !== false, capture: args.capture !== false,
         ...(args.critic === false ? { critic: false } : {}), ...(args.explore === false ? { explore: false } : {}),
         log: m => console.log(m),
       });
       console.log(`\nVersions écrites dans ${res.dir}`);
+      break;
+    }
+    case 'estimate': {
+      const dir = designDir();
+      const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
+      const e = estimateCompare(dir, args._.join(' ').trim(), { only, ...costFlags(), judge: args.judge !== false, images: args.images !== false, diverge: args.diverge !== false, ...(args.critic === false ? { critic: false } : {}) });
+      console.log(estimateLine(e));
+      const rows = new Map();
+      for (const l of e.lines) { const k = `${l.label}${l.optional ? ' (si besoin)' : ''} · ${l.model}`; const r = rows.get(k) || { n: 0, usd: 0 }; r.n += l.n; r.usd += l.usd || 0; rows.set(k, r); }
+      for (const [k, r] of rows) console.log(`  ${String(r.n).padStart(2)} × ${k.padEnd(62)} ${formatUsd(r.usd)}`);
+      console.log(`\n${e.images} image(s) du moodboard jointe(s). Précision ±40 % (la réflexion du modèle varie). Prix : design.config.json → "pricing" pour les corriger.`);
+      if (e.missingKeys.length) console.log(`⚠ Clé absente : ${e.missingKeys.join(', ')}`);
+      if (e.maxCostUsd && e.max > e.maxCostUsd) console.log(`⚠ Au-dessus de ton plafond (${formatUsd(e.maxCostUsd)}) : compare demandera --yes.`);
       break;
     }
     case 'fuse': {
@@ -374,14 +404,23 @@ try {
     case 'doctor': {
       const dir = designDir();
       loadEnv(dir);
-      const models = { ...DEFAULT_MODELS, ...(readConfig(dir).models || {}) };
+      const config = readConfig(dir);
+      const models = { ...DEFAULT_MODELS, ...(config.models || {}) };
+      const active = activeProviders(config);
       console.log(`Vérification des clés et des modèles (design.config.json → models)${args.live ? ', avec une demande minuscule à chacun' : ''}…\n`);
-      const res = await Promise.all(Object.keys(PROVIDERS).map(p => checkProvider(p, models[p], { live: !!args.live })));
-      for (const r of res) console.log(`  ${r.ok ? '✓' : r.kind === 'missing_key' ? '–' : '✖'} ${PROVIDERS[r.provider].label.padEnd(7)} ${r.model.padEnd(24)} ${r.ok ? 'OK' : r.message}`);
+      // Seuls les fournisseurs actifs (Gemini par défaut) : une clé Claude ou GPT absente n'est pas un problème.
+      const checks = active.flatMap(p => p === 'gemini' && models.geminiPro && models.geminiPro !== models.gemini
+        ? [[p, models.gemini, 'économique'], [p, models.geminiPro, `puissant, ${{ off: 'en option', render: 'pour les rendus', all: 'partout' }[config.generation?.pro || 'off'] || 'en option'}`]]
+        : [[p, models[p], '']]);
+      const res = await Promise.all(checks.map(async ([p, m, role]) => ({ ...(await checkProvider(p, m, { live: !!args.live })), role })));
+      for (const r of res) console.log(`  ${r.ok ? '✓' : r.kind === 'missing_key' ? '–' : '✖'} ${PROVIDERS[r.provider].label.padEnd(7)} ${r.model.padEnd(24)} ${r.ok ? 'OK' : r.message}${r.role ? ` (${r.role})` : ''}`);
+      const off = Object.keys(PROVIDERS).filter(p => !active.includes(p));
+      if (off.length) console.log(`  · ${off.map(p => PROVIDERS[p].label).join(', ')} : désactivés (design.config.json → "providers" pour les réactiver)`);
       const ok = res.filter(r => r.ok).length;
-      console.log(`\n${ok} modèle${ok > 1 ? 's' : ''} prêt${ok > 1 ? 's' : ''}. ${ok >= 2 ? 'La comparaison et la fusion sont possibles.' : ok === 1 ? 'Il en faut 2 pour la fusion.' : 'Ajoute au moins une clé dans .env.'}`);
+      const usable = res.find(r => r.ok && r.model === modelFor(r.provider, 'render', models, config));
+      console.log(`\n${usable ? 'Prêt : la comparaison (3 directions), la critique et la fusion sont possibles.' : 'Ajoute la clé GEMINI_API_KEY dans .env (https://aistudio.google.com/apikey).'}`);
       const judge = models.judge;
-      if (!res.find(r => r.provider === judge)?.ok && ok) console.log(`⚠ Le juge (${judge}) n'est pas disponible : un autre modèle fera la fusion.`);
+      if (active.length > 1 && !res.find(r => r.provider === judge)?.ok && ok) console.log(`⚠ Le juge (${judge}) n'est pas disponible : un autre modèle fera la critique et la fusion.`);
       if (!args.live && ok) console.log('Clés et modèles valides. Un quota ou un crédit épuisé ne se voit qu\'en générant : getdesign doctor --live (quelques tokens).');
       if (res.some(r => !r.ok && r.kind !== 'missing_key')) process.exitCode = 1;
       break;

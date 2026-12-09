@@ -6,9 +6,10 @@ Un design system de qualité qui vit **dans le repo** de ton app, que l'IA compr
 - **8 skills Claude Code** que Claude charge selon le besoin.
 - **Un Studio local** (`getdesign studio`) (`localhost:4321`, sans backend externe) qui se rafraîchit en live quand Claude modifie `design/`.
 - **Recherche de références en plusieurs passes** : des écrans d'apps comparables (pas des pages d'accueil), écran par écran du parcours, avec des patterns précis et transposables, du mouvement, de la typo et de vraies images de contenu. `getdesign research` refuse un moodboard trop mince.
-- **Comparaison multi-modèles divergente** : Claude, GPT et Gemini lisent le même contexte et chacun propose une lecture différente (structure, palette, typo), rendue en HTML et capturée. Le juge critique sans fusionner ; tu gardes ou rejettes, puis `getdesign fuse` combine seulement ce que tu as choisi.
+- **Gemini seul, 3 directions vraiment différentes** : Gemini lit le contexte trois fois de suite, et chaque direction doit s'écarter des précédentes (familles de design pas encore prises, température qui monte, palette et police différentes), puis la rend en HTML, capturée. Un juge de divergence refait un rendu trop proche d'un autre. Le juge critique sans fusionner ; tu gardes ou rejettes, puis `getdesign fuse` combine seulement ce que tu as choisi.
+- **Coût maîtrisé** : modèle économique par défaut (Gemini 3.8 Flash), modèle puissant en option (Gemini 4 Neon) pour les rendus ou partout, réglables dans le Studio. Coût estimé avant chaque comparaison, coût réel après, plafond facultatif.
 - **Plusieurs familles de design, pas un style unique** : minimal, éditorial, brutaliste, chaleureux, premium sombre, ludique, dense et technique, organique (et les tiennes). Chaque lecture choisit sa famille ; les règles de la famille servent de garde-fous au rendu.
-- **Goût appris, sans enfermement** : chaque Garder / Rejeter, avec une phrase de raison, nourrit `design/taste.md` (propre au projet, rangé par famille). Une des trois lectures l'ignore toujours pour explorer une autre famille.
+- **Goût appris, sans enfermement** : chaque Garder / Rejeter, avec une phrase de raison, nourrit `design/taste.md` (propre au projet, rangé par famille). La dernière direction l'ignore toujours pour explorer une autre famille.
 - **Bibliothèque partagée** (`~/.getdesign/library`) : écrans, patterns et palettes validés, rangés par famille et par écran, réutilisables d'un projet à l'autre.
 - **Critique visuelle avant présentation** : chaque proposition est jugée seule, contre sa propre lecture ; une proposition banale est refaite une fois, sans être rapprochée des autres.
 - **Vue projet** : la page d'accueil du Studio montre la vision, la direction retenue (famille, palette, polices), chaque écran du parcours avec son choix final et sa raison, les références clés et ce qu'il reste à décider. Les versions sont rangées par écran.
@@ -32,29 +33,44 @@ npx github:SirnaEls/getdesign init
 
 Pour avoir la commande partout : `cd getdesign && npm link`, puis `getdesign …` dans n'importe quel projet.
 
-## Clés API (pour la comparaison multi-modèles)
+## Clé API et modèles
 
-Dans le `.env` de l'app :
+getdesign fonctionne avec **Gemini seul**. Dans le `.env` de l'app :
 
 ```
-ANTHROPIC_API_KEY=...
-OPENAI_API_KEY=...
 GEMINI_API_KEY=...
 ```
 
-Une ou deux clés suffisent : les modèles sans clé sont ignorés. Vérifie tes clés et tes modèles avec `getdesign doctor` (aucun token consommé).
+Clé sur [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Vérifie-la avec `getdesign doctor` (aucun token consommé). Aucune clé Claude ou GPT n'est demandée.
 
-Réglages dans `design/design.config.json` :
+Réglages dans `design/design.config.json` (aussi modifiables dans l'onglet Versions du Studio) :
 
 ```json
-"models": { "claude": "claude-opus-5-5", "gpt": "gpt-6.2-astra", "gemini": "gemini-4-neon", "judge": "claude" },
-"generation": { "effort": "high", "maxTokens": { "claude": 64000, "gpt": 64000, "gemini": 65536 }, "timeoutMinutes": 15 }
+"providers": ["gemini"],
+"models": { "gemini": "gemini-3.8-flash", "geminiPro": "gemini-4-neon", "judge": "gemini" },
+"generation": { "directions": 3, "pro": "off", "effort": "high", "maxCostUsd": null, "timeoutMinutes": 15 }
 ```
 
-- Les trois API sont appelées en streaming (Messages API d'Anthropic, Responses API d'OpenAI, `streamGenerateContent` de Gemini) : pas de coupure sur les longues générations.
-- `effort` règle la profondeur de réflexion de Claude et GPT (`low`, `medium`, `high`…). Gemini 4 réfléchit en `high` par défaut.
-- Les erreurs disent quoi faire : clé absente ou refusée, modèle inconnu (avec des noms valides), quota épuisé, limite de débit, surcharge, réponse coupée. Surcharge et limite de débit sont réessayées automatiquement.
-- Avec Claude Opus 5.5, le repli automatique côté serveur est activé (`fallbacks: "default"`) : si le modèle refuse une demande, un autre modèle Claude prend le relais.
+- `models.gemini` : le modèle économique, utilisé partout par défaut. `models.geminiPro` : le modèle puissant, utilisé seulement si `generation.pro` vaut `"render"` (rendus et fusion) ou `"all"` (partout).
+- `generation.directions` : nombre de directions par comparaison (3 par défaut, 2 à 6).
+- `generation.maxCostUsd` : plafond. Au-dessus, `compare` refuse sans `--yes`, et le Studio demande confirmation.
+- `generation.temperatures` : températures des lectures, `[1.0, 1.35, 1.7]` par défaut (Google recommande de ne pas descendre sous 1.0).
+- `generation.divergence` : `"retry"` (défaut), `"flag"` ou `"off"` ; `divergenceThreshold` : 7 sur 10.
+- `effort` devient le niveau de réflexion de Gemini (`low`, `medium`, `high`).
+- `pricing` : corrige un prix si Google le change, ex : `{ "gemini-3.8-flash": { "in": 0.75, "out": 3.75 } }` (dollars par million de tokens, réflexion comprise).
+
+Prix intégrés (décembre 2026, par million de tokens, entrée / sortie) : 3.5 Flash-Lite 0,30 / 2,50 $ ; 3.8 Flash 0,75 / 3,75 $ (1,50 / 7,50 $ à partir du 1er janvier 2027, appliqué automatiquement) ; 4 Hydrogen 1,50 / 7,50 $ ; 4 Neon 3 / 15 $ ; 4 Carbon 4 / 20 $.
+
+Pour réactiver Claude ou GPT plus tard : `"providers": ["gemini", "claude"]` et leur clé (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). On revient alors à une direction par fournisseur.
+
+### Comment 3 directions d'un même modèle restent différentes
+
+Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la même idée. Ce qui l'en empêche, sans lui imposer de personnalité :
+
+1. **Lectures séquentielles** : la 2e direction voit la 1re (structure, ancrages, palette, police de titres), la 3e voit les deux, et chacune doit proposer une autre lecture défendable. Même famille, même archétype, mêmes ancrages, même palette ou même police = relance.
+2. **Familles imposées en liste courte** : à partir de la 2e, la direction choisit sa famille parmi 3 familles pas encore prises, tirées au hasard. Le choix dans la liste reste le sien.
+3. **Température qui monte** : 1.0, 1.35, 1.7. La dernière direction est aussi la piste d'exploration (elle ignore le goût appris).
+4. **Juge de divergence** : il regarde les captures côte à côte ; si deux rendus se ressemblent (≥ 7/10), le plus tardif est refait une fois en gardant sa lecture.
 
 ## Commandes
 
@@ -65,8 +81,9 @@ Réglages dans `design/design.config.json` :
 | `getdesign projects` | Liste les projets du Studio. `projects add <dossier> [--name …] [--init]`, `projects rename <id> "Nom"`, `projects remove <id>` (ne supprime aucun fichier) |
 | `--project <id>` | Avec n'importe quelle commande (`compare`, `tokens`, `research`…) : vise ce projet depuis n'importe quel dossier |
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
-| `getdesign compare "<demande>"` | Lectures divergentes, rendus, captures, critique (`--only claude,gemini`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
-| `getdesign fuse [version] --keep "structure:gemini,palette:claude"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
+| `getdesign compare "<demande>"` | 3 directions Gemini : lectures divergentes, rendus, captures, juge de divergence, critique. Coût estimé affiché avant (`--directions 3`, `--pro render\|all\|off`, `--yes`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
+| `getdesign estimate "<demande>"` | Coût estimé d'une comparaison, étape par étape, sans rien lancer |
+| `getdesign fuse [version] --keep "structure:gemini-1,palette:gemini-3"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
 | `getdesign project` | Vue projet dans le terminal |
 | `getdesign adopt <version> <fichier> [--direction]` / `direction revert` | Choix final d'un écran ; `--direction` reporte palette, typo et polices dans les tokens |
 | `getdesign components [<version> <fichier>] [--force]` | Extrait les composants de la direction retenue dans `design/components/` |
@@ -107,14 +124,14 @@ Ou l'onglet **Importer** du Studio (plusieurs liens d'un coup, suivi de chaque i
 
 1. **Vision** : dans Claude Code, `/design-brief`. Colle ton cahier des charges s'il existe. Claude remplit `brief.md`, `vision.md`, `parcours.md`.
 2. **Recherche** : `/design-research`. Claude fait un plan (concurrents bien faits, apps d'un usage voisin, la question de design de chaque écran), collecte des écrans réels (Mobbin, Screensdesign, Page Flows, App Store, Dribbble), extrait des patterns mesurés, ajoute de vraies images de contenu, et boucle jusqu'à ce que `getdesign research` passe. Tes propres captures (Pinterest, Insta, X) passent par le Studio puis `/design-moodboard`.
-3. **Explorer** : `/design-compare` (ou l'onglet Versions, avec le champ « Écran du parcours ») sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois lectures différentes, rendues et capturées, une critique. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
+3. **Explorer** : `/design-compare` (ou l'onglet Versions, avec le champ « Écran du parcours ») sur l'écran clé, avec une demande qui décrit l'écran et son contenu, pas le design. Trois directions différentes, rendues et capturées, une critique. Le coût estimé s'affiche avant de lancer. Tu gardes, rejettes, commentes, puis tu fusionnes ce que tu as choisi.
 4. **Direction** : « Choisir » puis « En faire la direction du projet » (ou `getdesign adopt … --direction`) reporte la palette, la typo et les polices dans `tokens.json` ; `getdesign components` extrait les composants. `/design-direction` complète (thème sombre, règles). La vue Projet montre où tu en es.
 5. **Développer** : quand tu codes une feature, Claude applique `design-apply` (tokens uniquement, tous les états, réutilisation des composants) puis s'auto-relit avec `design-review`.
 6. **Itérer** : tes préférences durables vont dans `rules.md`. Le Studio reflète tout en direct.
 
-## Pourquoi les trois modèles ne rendent plus la même chose
+## Pourquoi les propositions ne se ressemblent plus
 
-Sur un premier vrai projet, les trois modèles rendaient presque le même écran. Les causes, et ce qui a changé :
+Sur un premier vrai projet, les trois modèles de l'époque (Claude, GPT, Gemini) rendaient presque le même écran. Les causes, et ce qui a changé :
 
 | Cause | Maintenant |
 |---|---|

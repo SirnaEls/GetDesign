@@ -26,7 +26,7 @@
     "judge": "gemini"
   },
   "generation": {
-    "directions": 3,
+    "directions": 1,
     "pro": "off",
     "effort": "high",
     "maxTokens": {

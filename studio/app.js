@@ -385,7 +385,8 @@ const pages = {
           <label class="chk"><input type="checkbox" name="judge" checked> Critique du juge</label>
           <label class="chk"><input type="checkbox" name="images" checked> Joindre les images du moodboard</label></div>
           <div style="display:flex;gap:12px;align-items:center"><span class="m" id="cost-est" title="Estimation avant lancement (±40 %, réflexion comprise). Aucun appel n'est fait pour l'estimer.">${state.estimate ? `Coût estimé : ${esc(state.estimate.text)} · ${state.estimate.calls.min}${state.estimate.calls.max > state.estimate.calls.min ? `–${state.estimate.calls.max}` : ''} appels` : 'Coût estimé : …'}</span>
-          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Comparer'}</button></div></div>
+          <button class="btn primary" ${state.running || !avail.length ? 'disabled' : ''}>${state.running ? 'Génération…' : 'Explorer avec Gemini'}</button></div></div>
+        <div class="hint">Le rendu principal se fait dans Claude Code (<code>/design-craft</code>, sans coût d'API) et arrive ici tout seul. Ce bouton fait explorer par Gemini une direction alternative à celle de l'atelier pour cet écran.</div>
         ${!avail.length ? `<div class="hint">Ajoute <code>GEMINI_API_KEY</code> dans le <code>.env</code> du projet (clé sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>), puis relance le Studio.</div>` : ''}
         ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}
       </form>`;

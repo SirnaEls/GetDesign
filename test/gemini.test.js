@@ -54,7 +54,8 @@ test('Gemini seul par défaut : Claude et GPT ne sont ni requis ni signalés', (
 });
 
 test('directions : un seul modèle → 3 directions à température croissante ; plusieurs → une par fournisseur', () => {
-  assert.deepEqual(planSlots(['gemini'], {}).map(s => [s.id, s.temperature]), [['gemini-1', 1], ['gemini-2', 1.35], ['gemini-3', 1.7]]);
+  assert.deepEqual(planSlots(['gemini'], {}, 3).map(s => [s.id, s.temperature]), [['gemini-1', 1], ['gemini-2', 1.35], ['gemini-3', 1.7]]);
+  assert.equal(planSlots(['gemini'], {}).length, 1); // défaut : Gemini explore UNE direction (Claude Code fait le rendu principal)
   assert.equal(planSlots(['gemini'], { generation: { directions: 2 } }).length, 2);
   assert.deepEqual(planSlots(['claude', 'gemini'], {}).map(s => s.id), ['claude', 'gemini']);
   // Liste courte : jamais une famille déjà prise, tirage au hasard parmi les autres.
@@ -76,7 +77,7 @@ test('compare avec Gemini seul : 3 directions qui divergent, juge de divergence,
   const dir = tempDesign();
   const logs = [];
   try {
-    const { dir: vdir, meta } = await compare(dir, 'Accueil mobile 390px', { capture: false, log: m => logs.push(m) });
+    const { dir: vdir, meta } = await compare(dir, 'Accueil mobile 390px', { directions: 3, capture: false, log: m => logs.push(m) });
     // Coût annoncé avant le premier appel, aucune plainte sur des clés Claude/GPT absentes.
     assert.match(logs[0], /^≈ Coût estimé : .*\$ · .* appels · 3 directions · gemini-4-neon/);
     assert.ok(!logs.some(l => /ANTHROPIC|OPENAI|Ignorés/.test(l)), logs.join('\n'));
@@ -125,7 +126,7 @@ test('juge de divergence : des directions déjà distinctes ne sont pas refaites
   const f = await fakeGemini({ similar: 4 });
   const dir = tempDesign();
   try {
-    const { meta } = await compare(dir, 'Accueil', { capture: false, judge: false, critic: false });
+    const { meta } = await compare(dir, 'Accueil', { directions: 3, capture: false, judge: false, critic: false });
     assert.deepEqual(meta.divergence.reprises, []);
     assert.equal(f.calls.filter(c => c.step === 'render').length, 3);
   } finally { await f.close(); }
@@ -172,7 +173,7 @@ test('banc d\'essai avec Gemini seul : une paire, côté getdesign = la directio
   const f = await fakeGemini({ similar: 0 });
   const dir = tempDesign();
   try {
-    const { id, dir: vdir } = await compare(dir, 'Accueil', { capture: false, judge: false, critic: false });
+    const { id, dir: vdir } = await compare(dir, 'Accueil', { directions: 3, capture: false, judge: false, critic: false });
     const mp = join(vdir, 'meta.json');
     const m = JSON.parse(readFileSync(mp, 'utf8'));
     m.feedback = { 'gemini-2.html': { verdict: 'keep' } };

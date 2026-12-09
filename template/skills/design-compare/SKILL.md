@@ -1,11 +1,11 @@
 ---
 name: design-compare
-description: Fait proposer un écran ou un composant en 3 directions vraiment différentes par Gemini, chacune selon sa propre lecture du même contexte (familles, structures, palettes et typos différentes), avec coût estimé, rendu réel, juge de divergence, critique comparative, puis fusion de ce que l'utilisateur a choisi. À utiliser pour explorer une direction, un écran clé ou un composant quand l'utilisateur veut plusieurs options.
+description: En option, après /design-craft : fait explorer par Gemini une direction alternative (1 par défaut, jusqu'à 6 avec --directions) à celle que Claude Code a travaillée, ou plusieurs directions vraiment différentes, chacune selon sa propre lecture du même contexte (familles, structures, palettes et typos différentes), avec coût estimé, rendu réel, juge de divergence, critique comparative, puis fusion de ce que l'utilisateur a choisi. À utiliser pour explorer une direction, un écran clé ou un composant quand l'utilisateur veut plusieurs options.
 ---
 
-# Comparaison divergente (Gemini, 3 directions)
+# Exploration Gemini (option)
 
-Pour une v1 premium, la voie par défaut est `/design-craft` : une seule direction rendue par Claude Code, poussée en plusieurs passes face aux références de niveau. La comparaison sert quand l'utilisateur veut voir plusieurs pistes avant de choisir, et elle coûte des appels API (coût estimé avant).
+Pour une v1 premium, la voie par défaut est `/design-craft` : une seule direction rendue par Claude Code, poussée en plusieurs passes face aux références de niveau. Gemini reste la critique externe (`getdesign critique`). La comparaison sert quand l'utilisateur veut voir une autre piste : par défaut UNE direction Gemini, qui lit la direction d'atelier du même écran (`--screen`) et doit s'en écarter. `--directions 3` pour en voir plusieurs. Elle coûte des appels API (coût estimé avant).
 
 ## Avant de lancer
 1. `design/concept.md` doit être rempli (`/design-concept`) et `getdesign research` doit passer (`/design-research`, autonome). Sinon les trois directions retombent sur la version à battre : ce qu'un simple prompt aurait donné.
@@ -17,7 +17,8 @@ Pour une v1 premium, la voie par défaut est `/design-craft` : une seule directi
 ## Lancer
 ```bash
 getdesign estimate "<demande>"                    # coût estimé, sans rien lancer
-getdesign compare "<demande>"                     # 3 directions Gemini : lectures, rendus, captures, divergence, critique
+getdesign compare "<demande>" --screen Accueil    # 1 direction Gemini, alternative à l'atelier du même écran
+getdesign compare "<demande>" --directions 3     # 3 directions Gemini : lectures, rendus, captures, divergence, critique
 getdesign compare "<demande>" --screen "Accueil"  # écran du parcours : range la comparaison avec celles du même écran
 getdesign compare "<demande>" --pro render        # modèle puissant (models.geminiPro) pour les rendus
 ```

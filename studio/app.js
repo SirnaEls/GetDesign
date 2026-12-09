@@ -469,7 +469,7 @@ const pages = {
       const fam = famOf(rd?.famille);
       const tags = rd ? `${rd.famille ? `<span class="tag">${esc(fam?.name || rd.famille)}</span>` : ''}${rd._exploration ? '<span class="tag explore" title="Piste d\'exploration : ignore ton goût appris et change de famille">exploration</span>' : ''}` : '';
       const cr = cur.critic?.[k];
-      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary>Banal ${cr.banal}/10${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}${cr.niveauVsRefs !== undefined ? ` · face aux refs ${cr.niveauVsRefs}/10` : ''}</summary>${(cr.ecartRefs || []).map(x => `<div>· écart avec les refs : ${esc(x)}</div>`).join('')}${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
+      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary title="Note de la critique : banalité de 0 à 10, plus c'est bas, plus la proposition est originale. Premium : plus c'est haut, mieux c'est.">Banalité ${cr.banal}/10 <span class="m">(bas = original)</span>${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}${cr.niveauVsRefs !== undefined ? ` · face aux refs ${cr.niveauVsRefs}/10` : ''}</summary>${(cr.ecartRefs || []).map(x => `<div>· écart avec les refs : ${esc(x)}</div>`).join('')}${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
       const fr = (cur.frames || []).filter(f => f.startsWith(k + '.t'));
       const frames = fr.length ? `<div class="frames" title="Entrée animée : images pendant le chargement">${fr.map(f => `<a href="${B}/design/versions/${esc(cur.id)}/${esc(f)}?v=${state.stamp}" target="_blank"><img src="${B}/design/versions/${esc(cur.id)}/${esc(f)}?v=${state.stamp}" alt="" loading="lazy"><span>${Number(f.match(/\.t(\d+)/)[1])} ms</span></a>`).join('')}</div>` : '';
       const why = fb.verdict ? `<input class="f reason" data-reason value="${esc(fb.reason || '')}" placeholder="${fb.verdict === 'keep' ? 'Pourquoi tu la gardes' : 'Pourquoi tu la rejettes'}, en une phrase (nourrit ton goût sur ce projet)">` : '';
@@ -482,7 +482,7 @@ const pages = {
           <button class="btn sm ghost ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre">Rejeter</button>
           ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Choix final</span>' : `<button class="btn sm ghost" data-adopt title="Choix final pour cet écran">Choisir</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
-          <a class="btn sm ghost" href="${B}/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
+          <a class="btn sm ghost" href="${B}/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank" data-open-vp title="Ouvrir dans un onglet (en mode Mobile : une fenêtre de téléphone)">↗</a></div></div>
         ${reading}${critic}${body}${frames}
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
           <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
@@ -521,7 +521,7 @@ const pages = {
       const v = p.vote, src = side => `${B}/design/bench/${esc(cur.id)}/${esc(p.provider)}/${side}.html?v=${state.stamp}`;
       const label = side => v ? ` · <b>${p.reveal?.[side] === 'getdesign' ? 'getdesign' : 'à froid'}</b>${v.choice === side ? ' ✓' : ''}` : '';
       return `<div class="panel bpair" data-pair="${esc(p.provider)}"><div class="vcard-h"><b>Paire ${esc(LABEL[p.provider] || p.provider)}</b>${v ? `<span class="m">${v.winner === 'egal' ? 'égalité' : `gagnant : ${v.winner === 'getdesign' ? 'getdesign' : 'à froid'}`}</span>` : '<span class="m">origine masquée</span>'}</div>
-        <div class="bsides">${['a', 'b'].map(side => `<div><div class="bside-h">${side.toUpperCase()}${label(side)} <a href="${src(side)}" target="_blank">↗</a></div><div class="viewport" data-vp="${state.viewport}"><iframe src="${src(side)}" loading="lazy" title="${side}"></iframe></div></div>`).join('')}</div>
+        <div class="bsides">${['a', 'b'].map(side => `<div><div class="bside-h">${side.toUpperCase()}${label(side)} <a href="${src(side)}" target="_blank" data-open-vp title="Ouvrir dans un onglet (en mode Mobile : une fenêtre de téléphone)">↗</a></div><div class="viewport" data-vp="${state.viewport}"><iframe src="${src(side)}" loading="lazy" title="${side}"></iframe></div></div>`).join('')}</div>
         ${v ? (v.reason ? `<div class="vcard-why m">${esc(v.reason)}</div>` : '') : `<div class="vcard-why"><input class="f" data-bench-reason placeholder="Pourquoi (facultatif)"><button class="btn sm" data-vote="a">A</button><button class="btn sm" data-vote="=">Égal</button><button class="btn sm" data-vote="b">B</button></div>`}</div>`;
     };
     return head('Banc d\'essai', 'getdesign fait-il mieux qu\'un prompt à froid ? Même demande, même modèle, deux rendus. Tu votes à l\'aveugle, l\'origine s\'affiche après le vote.',
@@ -708,6 +708,8 @@ async function feedback(card, patch) {
 
 document.addEventListener('click', async e => {
   const t = e.target;
+  const ov = t.closest('[data-open-vp]');
+  if (ov && state.viewport === 'mobile') { e.preventDefault(); window.open(ov.href, '_blank', 'popup,width=390,height=844'); return; }
   const cp = t.closest('[data-copy]');
   if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast(`Copié : ${cp.dataset.copy} · colle-le dans Claude Code`); } catch { toast('Copie impossible : sélectionne la commande à la main.', true); } return; }
   const tb = t.closest('[data-theme-btn]');

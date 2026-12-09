@@ -148,7 +148,7 @@ test('skills publics : clone, bibliothèque + INDEX, licence, actifs sans écras
 
 test('catalogue : sources et MCP cohérents ; mcp add sans écraser', () => {
   assert.equal(new Set(SKILL_SOURCES.map(s => s.id)).size, SKILL_SOURCES.length);
-  for (const s of SKILL_SOURCES) { assert.match(s.license, /^(MIT|Apache-2\.0)$/, s.id); assert.ok(s.repo.includes('/')); }
+  for (const s of SKILL_SOURCES) { assert.match(s.license, /^(MIT|Apache-2\.0|CC-BY-4\.0)$/, s.id); assert.ok(s.repo.includes('/')); }
   assert.deepEqual(sparsePatterns({ dir: 'skills', only: ['a'] }), ['/LICENSE*', '/license*', '/skills/a/']);
   assert.deepEqual(sparsePatterns({ dir: '.', only: ['refactoring-ui'] }).at(-1), '/refactoring-ui/');
   assert.deepEqual(frontmatter("---\nname: a\ndescription: 'It''s ok'\n---"), { name: 'a', description: "It's ok" });
@@ -161,4 +161,9 @@ test('catalogue : sources et MCP cohérents ; mcp add sans écraser', () => {
   assert.equal(r.servers.shadcn.command, 'mien');
   assert.throws(() => addMcp(root, ['nope']), /inconnu/);
   assert.ok(skillDirs({ dir: 'nope' }, root).length === 0);
+  assert.equal(sparsePatterns({ paths: ['.'] }), undefined);
+  assert.deepEqual(sparsePatterns({ dirs: ['a/skills', 'b/skills'] }).slice(2), ['/a/skills/', '/b/skills/']);
+  for (const d of ['a/skills/x', 'b/skills/y', 'b/skills/z']) { mkdirSync(join(root, d), { recursive: true }); writeFileSync(join(root, d, 'SKILL.md'), '---\nname: n\n---'); }
+  assert.equal(skillDirs({ dirs: ['a/skills', 'b/skills'], except: ['z'] }, root).length, 2);
+  assert.ok(MCP_CATALOG.dembrandt.free && MCP_CATALOG.canva.setup === 'compte' && MCP_FREE_READY.includes('a11y'));
 });

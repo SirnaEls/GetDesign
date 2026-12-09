@@ -28,7 +28,7 @@ Lis-les avec Read depuis ce dossier (`.claude/skills/design-savoir-faire/`). Une
 3. Ce pack. S'il contredit la lecture, la lecture gagne, et tu le dis dans ta note.
 
 ## Bibliothèque de skills publics (`externes/`)
-`getdesign skills add all` y range une centaine de skills publiés par d'autres (Anthropic frontend-design, Impeccable, Emil Kowalski, GSAP, Vercel, Refactoring UI, Three.js…). Ils ne se déclenchent pas seuls. Quand une passe bute sur un sujet précis (une chorégraphie, un shader, un audit d'accessibilité), lis `externes/INDEX.md`, puis le SKILL.md du skill qui couvre ce sujet. Ce sont des points de vue : la lecture de la direction passe avant, et un skill qui impose une esthétique se lit comme une option.
+`getdesign skills add all` y range environ 300 skills publiés par d’autres (Anthropic frontend-design, Impeccable, Emil Kowalski, GSAP, Vercel, Refactoring UI, Three.js, color-expert, Apple HIG et Material 3, lois de l’UX, critique visuelle, extraction de design system…). Ils ne se déclenchent pas seuls. Quand une passe bute sur un sujet précis (une chorégraphie, un shader, un audit d'accessibilité), lis `externes/INDEX.md`, puis le SKILL.md du skill qui couvre ce sujet. Ce sont des points de vue : la lecture de la direction passe avant, et un skill qui impose une esthétique se lit comme une option.
 
 ## Outils utiles (serveur MCP `getdesign`)
 - `fonts_search` : des fontes qui existent vraiment (Google Fonts), filtrées par catégorie, écriture (arabe…), axes variables.

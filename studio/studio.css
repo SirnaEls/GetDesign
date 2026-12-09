@@ -416,3 +416,16 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .nav-g > a { padding-top: 5px; padding-bottom: 5px; }
 .nav-h { padding-bottom: 2px; }
 .side-foot .hint { display: none; }
+
+/* --- Lignée d'itérations : version actuelle + historique --- */
+.lineage { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--st-sunken); font-size: 13px; }
+.lineage.old { background: color-mix(in srgb, #d9a400 14%, var(--st-panel)); }
+.lin-h { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.lineage details { margin-top: 6px; }
+.lineage summary { cursor: pointer; }
+.lin-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.lin-list li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; }
+.lin-list li.on { background: var(--st-panel); box-shadow: 0 0 0 1px var(--st-line); }
+.lin-v { font: 600 12px var(--st-mono); border: 1px solid var(--st-line-2); background: var(--st-panel); border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+.lin-list li.last .lin-v { background: var(--st-ink); color: var(--st-bg); border-color: var(--st-ink); }
+.lin-cur { font-size: 11px; color: var(--st-ok); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }

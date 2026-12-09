@@ -61,7 +61,9 @@ Réglages dans `design/design.config.json` :
 | Commande | Rôle |
 |---|---|
 | `getdesign init [dossier]` | Installe le framework dans une app |
-| `getdesign studio [--port 4321]` | Lance le Studio (ouvre le navigateur). Si le port est pris : réutilise le Studio déjà lancé pour ce dossier, sinon prend le port libre suivant. À lancer dans un terminal à part (il l'occupe tant qu'il tourne) |
+| `getdesign studio [--port 4321]` | Lance le Studio (ouvre le navigateur). Un seul Studio pour toutes tes apps : lancé depuis le dossier d'une app, il l'enregistre et l'ouvre ; si un Studio tourne déjà, il lui confie ce projet au lieu d'en lancer un 2e. Si le port est pris par autre chose, prend le port libre suivant. À lancer dans un terminal à part (il l'occupe tant qu'il tourne) |
+| `getdesign projects` | Liste les projets du Studio. `projects add <dossier> [--name …] [--init]`, `projects rename <id> "Nom"`, `projects remove <id>` (ne supprime aucun fichier) |
+| `--project <id>` | Avec n'importe quelle commande (`compare`, `tokens`, `research`…) : vise ce projet depuis n'importe quel dossier |
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
 | `getdesign compare "<demande>"` | Lectures divergentes, rendus, captures, critique (`--only claude,gemini`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
 | `getdesign fuse [version] --keep "structure:gemini,palette:claude"` | Combine ce que tu as choisi (sans `--keep` : les propositions « Garder » du Studio) |
@@ -76,6 +78,15 @@ Réglages dans `design/design.config.json` :
 | `getdesign doctor [--live]` | Vérifie les clés et les modèles configurés, sans rien générer. `--live` envoie une demande minuscule à chaque modèle pour détecter un quota ou un crédit épuisé |
 | `getdesign refs` / `refs set <id> --kind screen --screen "Lecteur" --product "Pocket Casts" --verdict keep --pattern "…"` / `refs remove <id>` | Liste, qualifie ou retire des références du moodboard sans toucher `refs.json` à la main |
 | `getdesign import <url\|fichier>…` | Ajoute des références au moodboard : image, titre, couleurs (`--capture`, `--no-capture`, `--url`, `--note`, `--tags`, `--force`) |
+
+## Plusieurs apps, un espace chacune
+
+Le Studio gère plusieurs projets. Chaque app garde **tout** dans son propre dossier `design/` : moodboard, tokens, versions et comparaisons, goût appris, direction, composants, banc d'essai. Rien ne passe d'un projet à l'autre, sauf la bibliothèque de références par famille (`~/.getdesign/library`), partagée exprès.
+
+- Le registre `~/.getdesign/projects.json` ne contient que les chemins et les noms. Un `design/` existant n'est ni copié ni modifié : il est enregistré la première fois que tu lances `getdesign studio` depuis l'app (ou `getdesign init`).
+- En haut de la barre latérale : le nom de l'app et son dossier. Clique dessus pour changer de projet, en ajouter un (navigation dans tes dossiers, installation de getdesign si l'app n'a pas encore `design/`), le renommer ou le retirer du Studio.
+- Chaque onglet du navigateur a son projet dans l'URL (`?p=quranpwa`) : deux onglets peuvent montrer deux apps en même temps, chacun avec son propre rafraîchissement live.
+- Les clés API sont lues dans le `.env` de chaque app (le shell reste prioritaire) : celles d'une app ne servent jamais à une autre.
 
 ## Importer des références
 

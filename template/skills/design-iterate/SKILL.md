@@ -5,7 +5,7 @@ description: Itère sur la proposition choisie, version après version (v2, v3, 
 
 # Itérations
 
-Après `/design-compare`, on n'explore plus : on affine une direction. Chaque retour de l'utilisateur donne une nouvelle version dans le même dossier (`v2.html`, `v3.html`…), capturée, avec l'historique des retours dans `meta.json` → `iterations`. Le Studio les affiche à la suite (onglet Versions), avec un champ « Ton retour » et un bouton « Itérer ».
+Après `/design-compare`, on n'explore plus : on affine une direction. Chaque retour de l'utilisateur donne une nouvelle version dans le même dossier (`v2.html`, `v3.html`…), capturée, avec l'historique des retours dans `meta.json` → `iterations`. Le Studio les affiche à la suite (Propositions), avec un champ « Ton retour » et un bouton « Itérer ».
 
 ## Trouver la base
 - La dernière itération de la version en cours, sinon le choix final (`adopted`), sinon la proposition gardée. `getdesign project` et `meta.json` le disent.

@@ -8,7 +8,7 @@ description: Range et annote les références que l'utilisateur partage lui-mêm
 Ce skill traite les références **apportées par l'utilisateur**. Pour chercher des références (écrans d'apps comparables, mouvement, typo, images de contenu), utilise `design-research` : il suit les mêmes règles d'annotation et vérifie le résultat avec `getdesign research`.
 
 ## Sources
-- **Import manuel (prioritaire)** : captures et liens que l'utilisateur dépose dans le Studio (onglet Importer ou glisser-déposer) ou dans le chat. Pinterest, Instagram et X n'ont pas d'API ouverte : on passe par des captures, avec le lien comme source.
+- **Import manuel (prioritaire)** : captures et liens que l'utilisateur dépose dans le Studio (Moodboard, « Ajouter des liens » ou glisser-déposer) ou dans le chat. Pinterest, Instagram et X n'ont pas d'API ouverte : on passe par des captures, avec le lien comme source.
 - **Import par lien** : pour un lien Behance, Dribbble, Mobbin, Godly ou un site quelconque, lance `getdesign import <url>…` (ou `getdesign import capture.png --url <lien>` pour une capture). La commande télécharge l'image (ou capture la page), le titre et les couleurs dominantes, et ajoute l'entrée dans `refs.json`. Ne modifie jamais `refs.json` à la main ni par script : `getdesign refs` liste les ids, `getdesign refs set <id> --keep "…" --avoid "…" --tags a,b` remplit les notes, `getdesign refs remove <id>` retire une référence et son image.
 - **Recherche** (si tu as un outil web ou navigateur) : Godly, Mobbin, Dribbble, Behance, Awwwards, Land-book, Savee, SiteInspire, et les sites des produits cités dans le brief. Cherche des références **ciblées sur un problème précis** (ex : "tableau de bord dense mais calme", "onboarding en 3 étapes") plutôt que "beau SaaS".
 

@@ -38,6 +38,7 @@ La commande crée la version, fait la capture et des images pendant l'animation 
    ```bash
    getdesign iterate <version> "Passe de finition : <les écarts corrigés>" --file /tmp/<ecran>-v2.html --by claude
    ```
+   La base est la dernière itération (sinon ta v1) ; `--from v3` pour repartir d'une autre. Chaque itération est capturée avec ses images d'animation.
 Arrête quand ta note est ≥ 8 et qu'il ne reste aucun écart net ; sinon, 4 passes au plus, puis présente en disant honnêtement ce qui manque encore.
 
 Si la clé Gemini est là, tu peux faire juger par un œil extérieur (quelques centimes) :

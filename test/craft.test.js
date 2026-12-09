@@ -106,3 +106,23 @@ test('polish : critique → itération jusqu\'à passer la barre, puis s\'arrêt
   assert.equal(r2.done, false); assert.equal(steps.length, 2); assert.equal(r2.history.length, 3);
   assert.ok(!existsSync(join(p.dir, 'v2.html'))); // les étapes simulées n'écrivent rien
 });
+
+test('itération sur un rendu d\'atelier sans --from ; critique avec règles et corrections déjà demandées', async () => {
+  const { iterate } = await import('../lib/iterate.js');
+  const f = await fakeApis();
+  const dir = tempDesign();
+  writeFileSync(join(dir, 'design.config.json'), JSON.stringify({ providers: ['gemini'] }));
+  writeFileSync(join(dir, 'rules.md'), '# Règles\n- Portraits circulaires obligatoires.\n');
+  const src = join(dir, 'v1.html'); writeFileSync(src, '<p>gemini v1</p>');
+  try {
+    const p = await propose(dir, 'Accueil', { files: [src], capture: false });
+    const v2 = join(dir, 'v2.html'); writeFileSync(v2, '<p>gemini v2</p>');
+    const r = await iterate(dir, p.id, { feedback: 'passe 1', file: v2, capture: false });
+    assert.deepEqual([r.file, r.from], ['v2.html', 'claude-1.html']);
+    await critiqueFile(dir, p.id, 'claude-1');
+    await critiqueFile(dir, p.id);
+    const prompt = f.calls.at(-1).prompt;
+    assert.match(prompt, /Portraits circulaires/);
+    assert.match(prompt, /Corrections déjà demandées[\s\S]*assumer la liste/);
+  } finally { await f.close(); }
+});

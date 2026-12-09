@@ -14,9 +14,9 @@ Le design de ce projet vit dans `design/` et c'est la source de vérité :
 - `versions/` : pour chaque écran, 3 directions Gemini (lecture puis rendu, critique, seuil qualité), puis les itérations `v2.html`, `v3.html`… sur celle qui est choisie (`meta.json` → `iterations`, avec chaque retour).
 - `components/*.html` : composants de référence visibles dans le Studio.
 
-Le chemin : `/design-brief` → `/design-concept` → `/design-research` (autonome : cherche, scrape, extrait, range dans la banque) → `/design-compare` (v1 : 3 directions) → `/design-iterate` (v2, v3… sur les retours de l'utilisateur) → `design-apply` dans le code.
+Le chemin : `/design-brief` → `/design-concept` → `/design-research` (autonome : cherche, scrape, extrait, range dans la banque) → `/design-craft` (v1 par défaut : tu rends UNE direction toi-même, sans coût d'API, en plusieurs passes de finition face aux références de niveau ; `/design-compare` pour 3 directions Gemini si l'utilisateur veut explorer large) → `/design-iterate` (v2, v3… sur les retours de l'utilisateur) → `design-apply` dans le code.
 Avant tout travail d'interface (nouvelle page, composant, feature avec de l'UI), utilise le skill `design-apply`. N'invente jamais une couleur, une police ou un espacement hors tokens.
-Skills : `design-brief`, `design-concept`, `design-research`, `design-moodboard`, `design-direction`, `design-compare`, `design-iterate`, `design-library`, `design-apply`, `design-review`.
+Skills : `design-brief`, `design-concept`, `design-research`, `design-moodboard`, `design-direction`, `design-craft`, `design-compare`, `design-iterate`, `design-library`, `design-apply`, `design-review`.
 Pour une comparaison, décris l'écran et son contenu, jamais les couleurs ou les polices dans la demande : sinon les trois directions rendent la même chose.
 On s'inspire des principes, des mesures et des techniques des références ; on ne copie jamais leur code, leurs textes ni leurs visuels.
 Le Studio getdesign (`getdesign studio`, http://localhost:4321) se rafraîchit tout seul quand tu modifies `design/`. Il occupe son terminal : l'utilisateur le lance dans un terminal à part, ne le lance pas toi-même. Pour le moodboard, passe par `getdesign import`, `getdesign bank use` et `getdesign refs` plutôt que d'éditer `refs.json`.

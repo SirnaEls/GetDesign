@@ -44,13 +44,13 @@ async function fakeGemini({ similar = 8 } = {}) {
 test('Gemini seul par défaut : Claude et GPT ne sont ni requis ni signalés', () => {
   assert.deepEqual(activeProviders({}), ['gemini']);
   assert.deepEqual(activeProviders({ providers: ['gemini', 'claude'] }), ['gemini', 'claude']);
-  assert.equal(DEFAULT_MODELS.gemini, 'gemini-3.8-flash');
+  assert.equal(DEFAULT_MODELS.gemini, 'gemini-4-neon');
   assert.equal(DEFAULT_MODELS.judge, 'gemini');
   const m = { ...DEFAULT_MODELS };
-  assert.equal(modelFor('gemini', 'render', m, {}), 'gemini-3.8-flash');
-  assert.equal(modelFor('gemini', 'render', m, { generation: { pro: 'render' } }), 'gemini-4-neon');
-  assert.equal(modelFor('gemini', 'reading', m, { generation: { pro: 'render' } }), 'gemini-3.8-flash');
-  assert.equal(modelFor('gemini', 'critic', m, { generation: { pro: 'all' } }), 'gemini-4-neon');
+  assert.equal(modelFor('gemini', 'render', m, {}), 'gemini-4-neon');
+  assert.equal(modelFor('gemini', 'render', m, { generation: { pro: 'render' } }), 'gemini-4-carbon');
+  assert.equal(modelFor('gemini', 'reading', m, { generation: { pro: 'render' } }), 'gemini-4-neon');
+  assert.equal(modelFor('gemini', 'critic', m, { generation: { pro: 'all' } }), 'gemini-4-carbon');
 });
 
 test('directions : un seul modèle → 3 directions à température croissante ; plusieurs → une par fournisseur', () => {
@@ -78,7 +78,7 @@ test('compare avec Gemini seul : 3 directions qui divergent, juge de divergence,
   try {
     const { dir: vdir, meta } = await compare(dir, 'Accueil mobile 390px', { capture: false, log: m => logs.push(m) });
     // Coût annoncé avant le premier appel, aucune plainte sur des clés Claude/GPT absentes.
-    assert.match(logs[0], /^≈ Coût estimé : .*\$ · .* appels · 3 directions · gemini-3\.8-flash/);
+    assert.match(logs[0], /^≈ Coût estimé : .*\$ · .* appels · 3 directions · gemini-4-neon/);
     assert.ok(!logs.some(l => /ANTHROPIC|OPENAI|Ignorés/.test(l)), logs.join('\n'));
     assert.deepEqual(meta.order, ['gemini-1', 'gemini-2', 'gemini-3']);
     for (const k of meta.order) assert.equal(meta.status[k], 'done');
@@ -110,7 +110,7 @@ test('compare avec Gemini seul : 3 directions qui divergent, juge de divergence,
     const n = f.calls.length;
     assert.equal(meta.cost.calls, n);
     assert.equal(meta.cost.in, 10000 * n);
-    assert.ok(Math.abs(meta.cost.usd - n * (10000 * 0.75 + 4000 * 3.75) / 1e6) < 1e-3);
+    assert.ok(Math.abs(meta.cost.usd - n * (10000 * 3 + 4000 * 15) / 1e6) < 1e-3);
     assert.ok(logs.some(l => /^≈ Coût réel : /.test(l)));
     assert.equal(meta.labels['gemini-2'], 'Gemini · direction 2');
 
@@ -139,15 +139,15 @@ test('modèle puissant pour les rendus seulement, et plafond de coût', async ()
     const cheap = estimateCompare(dir, 'Accueil', { pro: 'off' });
     const pro = estimateCompare(dir, 'Accueil');
     assert.ok(pro.max > cheap.max, 'le modèle puissant coûte plus');
-    assert.deepEqual(pro.models.sort(), ['gemini-3.8-flash', 'gemini-4-neon']);
+    assert.deepEqual(pro.models.sort(), ['gemini-4-carbon', 'gemini-4-neon']);
     assert.equal(pro.slots, 2);
     await assert.rejects(compare(dir, 'Accueil', { capture: false }), e => e.kind === 'cost' && /plafond/.test(e.message));
     assert.equal(f.calls.length, 0, 'rien n\'est dépensé au-dessus du plafond');
     const { meta } = await compare(dir, 'Accueil', { capture: false, judge: false, critic: false, force: true });
     const byStep = s => [...new Set(f.calls.filter(c => c.step === s).map(c => c.model))];
-    assert.deepEqual(byStep('reading'), ['gemini-3.8-flash']);
-    assert.deepEqual(byStep('render'), ['gemini-4-neon']);
-    assert.equal(meta.models['gemini-1'], 'gemini-4-neon');
+    assert.deepEqual(byStep('reading'), ['gemini-4-neon']);
+    assert.deepEqual(byStep('render'), ['gemini-4-carbon']);
+    assert.equal(meta.models['gemini-1'], 'gemini-4-carbon');
   } finally { await f.close(); }
 });
 

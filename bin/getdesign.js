@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { init } from '../lib/init.js';
 import { startServer } from '../lib/server.js';
@@ -17,6 +18,9 @@ import { extractComponents } from '../lib/components.js';
 import { scrapeToBank, readBank, bankStats, searchBank, findEntry, addItem, updateSite, removeEntry, useInProject as useBankInProject, itemText, siteText, bankHome, CIRCLES, ITEM_TYPES } from '../lib/bank.js';
 import { serveMcp, installMcp } from '../lib/mcp.js';
 import { iterate } from '../lib/iterate.js';
+import { propose, critiqueFile, polish } from '../lib/craft.js';
+import { levelRefs } from '../lib/context.js';
+import { captureVersions, findVersion, viewportFor } from '../lib/compare.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } from '../lib/models.js';
 
 const HELP = `
@@ -67,6 +71,18 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   retour ; garde tout le reste et tous les retours précédents
       --from gemini-2             Version de départ (défaut : dernière itération, sinon le choix final)
       --file v.html --by claude   Enregistre une itération écrite par Claude Code (sans appel API)
+  getdesign propose "<demande>" --file a.html [--file b.html]
+                                  Enregistre des rendus écrits par Claude Code comme une version
+                                  du Studio (sans appel API), capturés avec leurs animations
+      --screen accueil  --by claude  --reading lecture.json  --label "…"
+  getdesign critique [version] [fichier]
+                                  Juge un rendu posé à côté des références de niveau (Gemini)
+      --refs                      Donne seulement les images de référence (pour Claude Code)
+  getdesign polish [version] [fichier] --passes 2
+                                  Passes de finition : critique avec références → itération,
+                                  jusqu'à ce que le rendu tienne face aux références
+  getdesign capture [version] [fichiers…] [--frames]
+                                  Refait les captures (avec --frames : images pendant l'animation)
   getdesign scrape <url>…         Ouvre la page dans Chrome headless, la parcourt et range dans la
                                   banque : captures (héros, sections, mobile), typo rendue, échelle,
                                   couleurs, rayons, espacements, transitions, animations, techniques
@@ -143,11 +159,11 @@ pas avec « ! » dans Claude Code.
 
 Clé API (variable d'environnement ou fichier .env à la racine) :
   GEMINI_API_KEY (https://aistudio.google.com/apikey). Modèles dans design/design.config.json :
-  "models": { "gemini": "gemini-3.8-flash", "geminiPro": "gemini-4-neon" }, "generation": { "pro": "off" }.
+  "models": { "gemini": "gemini-4-neon", "geminiPro": "gemini-4-carbon" }, "generation": { "pro": "off" }.
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
+const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -156,7 +172,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const next = argv[i + 1];
       if (next && !next.startsWith('--') && !BOOL_FLAGS.has(a.slice(2))) {
-        if (a === '--pattern') (args.pattern ||= []).push(next); else args[a.slice(2)] = next;
+        if (a === '--pattern' || a === '--file') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
         i++;
       }
       else args[a.slice(2)] = true;
@@ -200,6 +216,7 @@ const FLAGS = {
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
   mcp: [], iterate: ['from', 'file', 'by', 'capture'],
+  propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
@@ -465,8 +482,47 @@ try {
       // getdesign iterate [version] "retour" : le dernier argument est le retour, l'éventuel premier la version.
       const [first, ...others] = args._;
       const [ref, feedback] = others.length ? [first, others.join(' ')] : ['latest', first || ''];
-      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str(args.file), by: str(args.by), capture: args.capture !== false, log: m => console.log(m) });
+      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str([].concat(args.file || []).at(-1)), by: str(args.by), capture: args.capture !== false, log: m => console.log(m) });
       console.log(`\n${r.file} (depuis ${r.from}) dans ${r.dir}\nDonne ton retour sur v${r.n} dans le Studio (onglet Versions) ou ici : getdesign iterate "…"`);
+      break;
+    }
+    case 'propose': {
+      const dir = designDir();
+      const r = await propose(dir, args._.join(' '), { files: [].concat(args.file || []).filter(f => typeof f === 'string'), screen: str(args.screen), by: str(args.by) || 'claude', reading: str(args.reading), label: str(args.label), capture: args.capture !== false, log: m => console.log(m) });
+      console.log(`\nOuvre le Studio (onglet Versions) : ${r.id}\nFinition : getdesign polish ${r.id} --passes 2 (Gemini) ou skill design-craft (Claude Code)`);
+      break;
+    }
+    case 'critique': {
+      const dir = designDir();
+      if (args.refs) {
+        const refs = levelRefs(dir);
+        if (!refs.length) console.log('Aucune image de référence dans le moodboard : lance /design-research d\'abord.');
+        else console.log(`Références de niveau (à regarder à côté de ta capture) :\n${refs.map(r => `- ${r.label}\n  ${r.path}`).join('\n')}`);
+        break;
+      }
+      const [ref = 'latest', file] = args._;
+      const r = await critiqueFile(dir, ref, file, { log: m => console.log(m) });
+      const c = r.critique;
+      if ((c.ecart_avec_refs || []).length) console.log(`\nÉcarts avec les références :\n${c.ecart_avec_refs.map(x => `- ${x}`).join('\n')}`);
+      if (c.correctif) console.log(`\nÀ corriger : ${c.correctif}`);
+      if (c.ce_qui_est_propre) console.log(`À garder : ${c.ce_qui_est_propre}`);
+      break;
+    }
+    case 'polish': {
+      const dir = designDir();
+      const [ref = 'latest', file] = args._;
+      const r = await polish(dir, ref, { file, passes: args.passes, log: m => console.log(m) });
+      console.log(`\n${r.history.map(h => `passe ${h.pass} · ${h.file} : banal ${h.banal}/10${h.premium !== undefined ? `, premium ${h.premium}/10` : ''}${h.refs !== undefined ? `, face aux refs ${h.refs}/10` : ''}`).join('\n')}`);
+      break;
+    }
+    case 'capture': {
+      const dir = designDir();
+      const [ref = 'latest', ...files] = args._;
+      const id = findVersion(dir, ref);
+      const meta = JSON.parse(readFileSync(join(dir, 'versions', id, 'meta.json'), 'utf8'));
+      const list = files.length ? files.map(f => f.endsWith('.html') ? f : `${f}.html`) : [...Object.keys(meta.status || {}).map(k => `${k}.html`), ...(meta.iterations || []).map(i => i.file)].filter(f => existsSync(join(dir, 'versions', id, f)));
+      const done = await captureVersions(dir, id, [...new Set(list)], meta.captures?.viewport || viewportFor(meta.task || '', readConfig(dir)), m => console.log(m), { frames: !!args.frames });
+      console.log(done.length ? `✓ ${done.length} capture(s) dans versions/${id}` : '⚠ Aucune capture (Chrome introuvable ?)');
       break;
     }
     case 'research': {
@@ -511,7 +567,7 @@ try {
       console.log(`Vérification des clés et des modèles (design.config.json → models)${args.live ? ', avec une demande minuscule à chacun' : ''}…\n`);
       // Seuls les fournisseurs actifs (Gemini par défaut) : une clé Claude ou GPT absente n'est pas un problème.
       const checks = active.flatMap(p => p === 'gemini' && models.geminiPro && models.geminiPro !== models.gemini
-        ? [[p, models.gemini, 'économique'], [p, models.geminiPro, `puissant, ${{ off: 'en option', render: 'pour les rendus', all: 'partout' }[config.generation?.pro || 'off'] || 'en option'}`]]
+        ? [[p, models.gemini, 'principal'], [p, models.geminiPro, `puissant, ${{ off: 'en option', render: 'pour les rendus', all: 'partout' }[config.generation?.pro || 'off'] || 'en option'}`]]
         : [[p, models[p], '']]);
       const res = await Promise.all(checks.map(async ([p, m, role]) => ({ ...(await checkProvider(p, m, { live: !!args.live })), role })));
       for (const r of res) console.log(`  ${r.ok ? '✓' : r.kind === 'missing_key' ? '–' : '✖'} ${PROVIDERS[r.provider].label.padEnd(7)} ${r.model.padEnd(24)} ${r.ok ? 'OK' : r.message}${r.role ? ` (${r.role})` : ''}`);

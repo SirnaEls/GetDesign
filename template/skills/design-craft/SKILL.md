@@ -1,0 +1,53 @@
+---
+name: design-craft
+description: Rend toi-même (Claude Code, sans coût d'API) UNE direction d'écran au niveau des meilleurs sites de la banque, en plusieurs passes de finition où tu compares ta capture aux références de niveau, puis l'enregistre dans le Studio. Voie par défaut pour une v1 premium ; design-compare (Gemini, 3 directions) reste l'option pour explorer large.
+---
+
+# Atelier : une direction, travaillée jusqu'au niveau des références
+
+Trois propositions moyennes valent moins qu'une seule poussée au bout. Ici, c'est toi qui fais le rendu (aucun appel API : ça passe par l'abonnement de l'utilisateur), et tu ne le présentes que lorsqu'il tient, posé à côté des meilleures références trouvées par la recherche.
+
+## Avant de commencer
+1. `design/concept.md` rempli (`/design-concept`) et `getdesign research` au vert (`/design-research`). Sans ça, tu rends la version à battre.
+2. Lis tout : `concept.md`, `vision.md`, `rules.md`, `design/taste.md` (goût de CE projet), les fiches de la banque citées dans le moodboard (`bank_get` via le MCP ou `getdesign bank show <id>`), et regarde les captures des références hors catégorie.
+3. `getdesign critique --refs` : la liste des 2 ou 3 images de référence de niveau. Ouvre-les (Read). C'est la barre. Pas un style à copier : un niveau d'exécution (typographie, rythme, matière, détails, mouvement).
+
+## Écrire la lecture (5 minutes, pas plus)
+Dans `/tmp/lecture.json` : `famille`, `these`, `structure.archetype`, `palette`, `typo`, `matiere`, `mouvement`, `signature`, `moment_signature` (comment l'écran le met en scène), `emprunts` (2 à 4 éléments MESURÉS de la banque : ce que tu leur prends, comment tu le transposes), `loin_de_la_version_a_battre`. Choisis la famille librement ; ne t'enferme pas dans la dernière utilisée sur le projet.
+
+## v1 : rendu
+Un seul fichier HTML autonome (`/tmp/<ecran>-v1.html`) :
+- `<link rel="stylesheet" href="/tokens.css">`, variables dans `:root`, vraies images `/design/assets/…`, vraies données du brief (jamais de lorem).
+- Typographie réelle : une vraie paire de polices (Google Fonts ou système assumé), une échelle tranchée, des interlignages et approches réglés au pixel, chiffres tabulaires où il faut.
+- Rythme : une grille, des marges généreuses ou au contraire serrées par choix, pas les espacements par défaut.
+- Matière : grain, lumière, profondeur, texture ou papier si la lecture le dit. Pas de dégradé violet, pas de cartes arrondies posées en grille par réflexe, pas d'emojis en guise d'icônes.
+- Mouvement : une entrée orchestrée (décalages, courbes `cubic-bezier` mesurées dans la banque), le moment signature animé, `prefers-reduced-motion`.
+- Mobile d'abord si la demande dit 390 px ; cibles ≥ 44 px, contrastes AA.
+
+Enregistre :
+```bash
+getdesign propose "<la demande de l'écran>" --file /tmp/<ecran>-v1.html --screen "<Écran>" --by claude --reading /tmp/lecture.json
+```
+La commande crée la version, fait la capture et des images pendant l'animation d'entrée (`claude-1.t0150.jpg`, `.t0600`, `.t1200`, `.t2400`).
+
+## Passes de finition (au moins 2)
+À chaque passe :
+1. Ouvre la capture (`design/versions/<id>/<fichier>.png`) et les images d'animation, puis les références de niveau. Compare honnêtement : posée à côté, la tienne tient-elle ? Note-toi de 1 à 10 sur « niveau face aux références » et liste 3 à 6 écarts précis (« titres trop sages : la réf. tient un 120 px serré à -4 % », « aucune matière », « l'entrée arrive d'un bloc »).
+2. Corrige TOUS les écarts dans un nouveau fichier, sans changer de direction : rends-la plus elle-même, pas plus sage.
+3. Enregistre-la comme itération :
+   ```bash
+   getdesign iterate <version> "Passe de finition : <les écarts corrigés>" --file /tmp/<ecran>-v2.html --by claude
+   ```
+Arrête quand ta note est ≥ 8 et qu'il ne reste aucun écart net ; sinon, 4 passes au plus, puis présente en disant honnêtement ce qui manque encore.
+
+Si la clé Gemini est là, tu peux faire juger par un œil extérieur (quelques centimes) :
+```bash
+getdesign critique <version>            # note banal, premium et « face aux refs », écarts listés
+getdesign polish <version> --passes 2   # ou laisse Gemini faire critique → itération en boucle
+```
+Ne présente jamais une version que le critique classe sous le seuil sans le dire.
+
+## Présenter
+Dis à l'utilisateur, en quelques lignes : la lecture en une phrase, le moment signature, ce que chaque passe a corrigé, ta note face aux références et ce qui manque encore. Il voit tout dans le Studio (onglet Versions : la version, ses itérations, les images de l'animation). Ensuite, ses retours passent par `/design-iterate`.
+
+Si l'utilisateur veut explorer plusieurs pistes, fais 2 directions dans le même `propose` (`--file a.html --file b.html`), chacune avec sa lecture, ou lance `/design-compare` (Gemini, coût estimé avant).

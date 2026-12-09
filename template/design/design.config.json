@@ -21,8 +21,8 @@
     }
   ],
   "models": {
-    "gemini": "gemini-3.8-flash",
-    "geminiPro": "gemini-4-neon",
+    "gemini": "gemini-4-neon",
+    "geminiPro": "gemini-4-carbon",
     "judge": "gemini"
   },
   "generation": {

@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanText, parseMeta, addRef, updateRef, removeRef, readRefs, findRef } from '../lib/importer.js';
 import { startServer } from '../lib/server.js';
+import { realpathSync } from 'node:fs';
 import { tempDesign, samplePng } from './helpers.js';
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'getdesign.js');
@@ -95,10 +96,15 @@ test('Studio : port pris par une autre app → port suivant ; déjà lancé pour
     assert.notEqual(p1, busy);
     const s2 = await startServer(dir, { port: p1, open: false });
     assert.equal(s2, null);
-    // Un autre dossier sur le même port : nouveau Studio ailleurs, pas de réutilisation
-    const s3 = await startServer(tempDesign(), { port: p1, open: false });
-    assert.ok(s3 && s3.address().port !== p1);
-    s3.closeAllConnections?.(); await new Promise(ok => s3.close(ok));
+    // Un autre dossier sur le même port : un seul Studio pour toutes les apps, il accueille ce projet
+    const otherDir = tempDesign();
+    const s3 = await startServer(otherDir, { port: p1, open: false });
+    assert.equal(s3, null);
+    const { projects } = await (await fetch(`http://127.0.0.1:${p1}/api/projects`)).json();
+    const proj = projects.find(p => p.design === realpathSync(otherDir));
+    assert.ok(proj, 'projet enregistré dans le Studio en cours');
+    const d = await (await fetch(`http://127.0.0.1:${p1}/api/design?p=${proj.id}`)).json();
+    assert.equal(d.root, realpathSync(otherDir));
   } finally {
     s1.closeAllConnections?.(); await new Promise(ok => s1.close(ok));
     other.closeAllConnections?.(); await new Promise(ok => other.close(ok));

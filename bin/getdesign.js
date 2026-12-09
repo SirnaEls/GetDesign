@@ -7,6 +7,7 @@ import { compare, fuse } from '../lib/compare.js';
 import { auditResearch, addAsset, removeAsset } from '../lib/research.js';
 import { listAssets } from '../lib/context.js';
 import { findDesignDir, loadEnv, readConfig } from '../lib/context.js';
+import { listProjects, findProject, registerProject, renameProject, forgetProject, designDirOf, expandPath, registryPath } from '../lib/projects.js';
 import { importUrl, importFile, readRefs, updateRef, removeRef } from '../lib/importer.js';
 import { listFamilies, readLibrary, libraryHome, saveProposal, promoteRef, useInProject, removeFromLibrary, saveFamily, findFamily } from '../lib/library.js';
 import { writeTasteMd, tasteProfile } from '../lib/taste.js';
@@ -19,7 +20,15 @@ const HELP = `
 getdesign : ton design system vit dans le repo, l'IA le respecte.
 
   getdesign init [dossier]        Crée /design + installe les skills Claude Code
-  getdesign studio [--port 4321]  Lance le Studio local (rafraîchi en live)
+  getdesign studio [--port 4321]  Lance le Studio local (rafraîchi en live). Un seul Studio pour
+                                  toutes tes apps : depuis le dossier d'une app, il l'enregistre et
+                                  l'ouvre ; si un Studio tourne déjà, il lui confie ce projet.
+  getdesign projects              Projets du Studio (chacun garde son propre dossier design/)
+  getdesign projects add <dossier> [--name "QuranPWA"] [--init]
+                                  Ajoute une app (--init installe design/ s'il n'existe pas)
+  getdesign projects rename <id> "Nom"   ·   getdesign projects remove <id> (ne supprime rien)
+  --project <id>                  Avec n'importe quelle commande : vise ce projet depuis n'importe où
+                                  (ex : getdesign compare "…" --project quranpwa)
   getdesign tokens                Génère design/build (CSS vars, thème Tailwind v4, JSON)
   getdesign compare "<demande>"   Claude, GPT et Gemini lisent le même contexte : chacun écrit
                                   d'abord sa lecture (le 2e et le 3e doivent s'écarter des
@@ -106,7 +115,7 @@ Clés API (variables d'environnement ou fichier .env à la racine) :
   ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
 `;
 
-const BOOL_FLAGS = new Set(['direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
+const BOOL_FLAGS = new Set(['init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -127,6 +136,17 @@ function parseArgs(argv) {
 const [cmd, ...rest] = process.argv.slice(2);
 const args = parseArgs(rest);
 const str = v => typeof v === 'string' ? v : undefined;
+/** Dossier design de la commande : --project <id|dossier> (depuis n'importe où), sinon le dossier courant. */
+function designDir() {
+  if (args.project === undefined) return findDesignDir(process.cwd());
+  if (typeof args.project !== 'string') throw new Error('--project attend un nom de projet (getdesign projects) ou un dossier');
+  const p = findProject(args.project);
+  if (p && !p.missing) return p.design;
+  if (p?.missing) throw new Error(`Le dossier du projet ${p.name} est introuvable : ${p.design}`);
+  const d = designDirOf(args.project);
+  if (d) return d;
+  throw new Error(`Projet inconnu : ${args.project}. Liste : getdesign projects`);
+}
 const FLAGS = {
   init: ['force'], studio: ['port', 'open'], dev: ['port', 'open'], tokens: [], doctor: ['live'],
   compare: ['only', 'judge', 'images', 'label', 'diverge', 'capture', 'critic', 'explore', 'screen'],
@@ -139,6 +159,8 @@ const FLAGS = {
   ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
+for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
+FLAGS.projects = ['name', 'init'];
 const unknown = FLAGS[cmd] ? Object.keys(args).filter(k => k !== '_' && k !== 'help' && !FLAGS[cmd].includes(k)) : [];
 if (unknown.length) {
   console.error(`✖ Option inconnue pour « ${cmd} » : ${unknown.map(k => '--' + k).join(', ')}. Options possibles : ${FLAGS[cmd].map(k => ['judge', 'images', 'open', 'diverge', 'critic', 'explore'].includes(k) ? '--no-' + k : '--' + k).join(', ') || 'aucune'}.`);
@@ -150,21 +172,54 @@ try {
   switch (cmd) {
     case 'init':
       await init(resolve(args._[0] || '.'), { force: !!args.force });
+      // Le Studio connaît tout de suite ce projet (aucun fichier déplacé : juste son chemin dans ~/.getdesign).
+      try { const { project } = registerProject(resolve(args._[0] || '.'), { touch: false }); console.log(`  Projet du Studio : ${project.name} (${project.id})`); } catch {}
       break;
     case 'studio':
     case 'dev': {
-      const dir = findDesignDir(process.cwd());
+      // Depuis le dossier d'une app : ce projet est enregistré et ouvert. Ailleurs : le Studio liste tes projets.
+      let dir = null;
+      if (args.project) dir = designDir();
+      else { try { dir = findDesignDir(process.cwd()); } catch {} }
       await startServer(dir, { port: Number(args.port) || 4321, open: args.open !== false });
       break;
     }
+    case 'projects': {
+      const [sub, ...more] = args._;
+      if (!sub || sub === 'list') {
+        const all = listProjects();
+        if (!all.length) { console.log('Aucun projet enregistré. Lance « getdesign studio » depuis le dossier d\'une app, ou : getdesign projects add <dossier>'); break; }
+        for (const p of all) console.log(`  ${p.id.padEnd(18)} ${p.name}${p.missing ? '  (dossier introuvable)' : ''}\n  ${''.padEnd(18)} ${p.root}`);
+        console.log(`\n  Registre : ${registryPath()}`);
+      } else if (sub === 'add') {
+        if (!more[0]) throw new Error('Indique le dossier de l\'app : getdesign projects add ~/mon-app');
+        const target = expandPath(more[0]);
+        if (!designDirOf(target)) {
+          if (!args.init) throw new Error(`Pas de dossier design/ dans ${target}. Ajoute --init pour l'installer, ou lance : getdesign init ${more[0]}`);
+          await init(target);
+        }
+        const { project, created } = registerProject(target, { name: str(args.name) });
+        console.log(`${created ? '✓ Projet ajouté' : '• Déjà enregistré'} : ${project.name} (${project.id})\n  ${project.root}`);
+      } else if (sub === 'rename') {
+        const p = findProject(more[0]);
+        if (!p || !more[1]) throw new Error('Usage : getdesign projects rename <id> "Nouveau nom"');
+        console.log('✓ ' + renameProject(p.id, more.slice(1).join(' ')).name);
+      } else if (sub === 'remove') {
+        const p = findProject(more[0]);
+        if (!p) throw new Error(`Projet inconnu : ${more[0]}`);
+        forgetProject(p.id);
+        console.log(`✓ ${p.name} retiré du Studio. Son dossier design/ n'est pas touché : ${p.design}`);
+      } else throw new Error(`Sous-commande inconnue : projects ${sub} (list, add, rename, remove)`);
+      break;
+    }
     case 'tokens': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const out = await buildTokens(dir);
       console.log('Tokens générés :\n  ' + out.join('\n  '));
       break;
     }
     case 'compare': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const task = args._.join(' ').trim();
       if (!task) throw new Error('Donne une demande, ex : getdesign compare "Hero de la landing page"');
       const only = typeof args.only === 'string' ? args.only.split(',').map(s => s.trim()) : undefined;
@@ -179,13 +234,13 @@ try {
       break;
     }
     case 'fuse': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const res = await fuse(dir, args._[0] || 'latest', { keep: str(args.keep) || '', note: str(args.note) || '', capture: args.capture !== false, log: m => console.log(m) });
       console.log(`\nFusion écrite : ${join(res.dir, res.file)}`);
       break;
     }
     case 'project': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const p = projectSummary(dir);
       console.log(`${p.name}\n${p.vision ? p.vision + '\n' : ''}`);
       console.log(p.direction ? `Direction : ${p.direction.nom || p.direction.file}${p.direction.familleNom ? ` (${p.direction.familleNom})` : ''} · écran ${p.direction.screen} · ${p.direction.version}` : `Direction : aucune${p.tokensDefault ? ' (tokens par défaut)' : ''}`);
@@ -195,7 +250,7 @@ try {
       break;
     }
     case 'adopt': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const [v, file] = args._;
       if (!v || !file) throw new Error('Usage : getdesign adopt <version> <fichier> [--direction]');
       const { findVersion } = await import('../lib/compare.js');
@@ -206,21 +261,21 @@ try {
       break;
     }
     case 'direction': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       if (args._[0] !== 'revert') throw new Error('Usage : getdesign direction revert');
       const d = await revertDirection(dir);
       console.log(`✓ Tokens d'avant ${d.version}/${d.file} restaurés`);
       break;
     }
     case 'components': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const [v, file] = args._;
       const r = await extractComponents(dir, { version: v, file: file && (file.endsWith('.html') ? file : `${file}.html`), force: !!args.force, log: m => console.log(m) });
       console.log(r.written.map(n => `  design/components/${n}.html`).join('\n'));
       break;
     }
     case 'taste': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const md = writeTasteMd(dir);
       console.log(md);
       console.log(`(${tasteProfile(dir).count} verdict(s) · design/taste.md · propre à ce projet)`);
@@ -244,18 +299,18 @@ try {
         const r = saveFamily({ id: existing?.id, name: existing?.name || name, resume: str(args.resume) || existing?.resume || '', body: existing?.body || '## Principes\n- \n\n## Signatures possibles\n- \n\n## Pièges\n- ' });
         console.log(`✓ Famille « ${r.id} » : complète ${r.path}`);
       } else if (action === 'save') {
-        const dir = findDesignDir(process.cwd());
+        const dir = designDir();
         if (more.length < 2) throw new Error('Usage : getdesign library save <version> <fichier> [--family …]');
         const { findVersion } = await import('../lib/compare.js');
         const r = saveProposal(dir, findVersion(dir, more[0]), more[1], { family: str(args.family), note: str(args.note), screen: str(args.screen) });
         console.log(`✓ ${r.id} ajoutée à la famille ${r.family}`);
       } else if (action === 'add') {
-        const dir = findDesignDir(process.cwd());
+        const dir = designDir();
         if (!more[0] || !str(args.family)) throw new Error('Usage : getdesign library add <id-ref> --family <famille>');
         const r = promoteRef(dir, more[0], { family: str(args.family), kind: str(args.kind) });
         console.log(`✓ ${r.id} ajoutée à la famille ${r.family}`);
       } else if (action === 'use') {
-        const dir = findDesignDir(process.cwd());
+        const dir = designDir();
         const added = useInProject(dir, { ids: more, family: str(args.family), screen: str(args.screen) });
         console.log(added.length ? `✓ ${added.length} référence(s) copiée(s) dans le moodboard` : 'Rien de nouveau à copier.');
       } else if (['remove', 'rm'].includes(action)) {
@@ -265,7 +320,7 @@ try {
       break;
     }
     case 'bench': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const [action, ...more] = args._;
       if (action === 'score') {
         const s = benchScore(dir);
@@ -286,7 +341,7 @@ try {
       break;
     }
     case 'research': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       if (args._[0] && args._[0] !== 'audit') throw new Error('Usage : getdesign research (ou getdesign research audit)');
       const a = auditResearch(dir);
       console.log(`Moodboard : ${a.total} références, ${a.keep} retenues, ${a.products.length} apps d'origine, ${a.assets} image(s) de contenu.`);
@@ -299,7 +354,7 @@ try {
       break;
     }
     case 'assets': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const [action, ...items] = args._;
       if (!action || action === 'list' || action === 'ls') {
         const list = listAssets(dir);
@@ -317,7 +372,7 @@ try {
       break;
     }
     case 'doctor': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       loadEnv(dir);
       const models = { ...DEFAULT_MODELS, ...(readConfig(dir).models || {}) };
       console.log(`Vérification des clés et des modèles (design.config.json → models)${args.live ? ', avec une demande minuscule à chacun' : ''}…\n`);
@@ -332,7 +387,7 @@ try {
       break;
     }
     case 'import': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       if (!args._.length) throw new Error('Donne au moins une URL ou un fichier, ex : getdesign import https://dribbble.com/shots/123 capture.png');
       const tags = typeof args.tags === 'string' ? args.tags.split(',').map(s => s.trim()).filter(Boolean) : undefined;
       const capture = args.capture === undefined ? 'auto' : args.capture !== false;
@@ -358,7 +413,7 @@ try {
     }
     case 'refs':
     case 'ref': {
-      const dir = findDesignDir(process.cwd());
+      const dir = designDir();
       const [action, ...ids] = args._;
       if (!action || action === 'list' || action === 'ls') {
         const refs = readRefs(dir).refs || [];

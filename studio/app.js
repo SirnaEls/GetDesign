@@ -2,8 +2,13 @@
 import { dominantColors } from '/lib/palette.js';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Projet courant : ?p=<id> dans l'URL (chaque onglet garde le sien). Toutes les requêtes le portent,
+// les fichiers passent par /p/<id>/… : un onglet ne lit jamais le dossier design/ d'un autre projet.
+let PID = new URLSearchParams(location.search).get('p') || '';
+let B = '';
+const withP = path => PID && path.startsWith('/api/') && !path.startsWith('/api/projects') && !path.startsWith('/api/browse') ? path + (path.includes('?') ? '&' : '?') + 'p=' + encodeURIComponent(PID) : path;
 const api = async (path, opts = {}) => {
-  const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const r = await fetch(withP(path), { headers: { 'content-type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -116,7 +121,7 @@ const pages = {
       const [cls, label] = STATUS[s.status];
       const f = s.final;
       return `<a class="panel pscreen" href="#versions" data-goto-screen="${esc(s.screen)}">
-        ${f?.png ? `<img src="/design/${esc(f.png)}?v=${state.stamp}" alt="" loading="lazy">` : `<div class="pscreen-ph">${s.versions.length ? `${s.versions.length} comparaison${s.versions.length > 1 ? 's' : ''}` : 'rien encore'}</div>`}
+        ${f?.png ? `<img src="${B}/design/${esc(f.png)}?v=${state.stamp}" alt="" loading="lazy">` : `<div class="pscreen-ph">${s.versions.length ? `${s.versions.length} comparaison${s.versions.length > 1 ? 's' : ''}` : 'rien encore'}</div>`}
         <div class="pscreen-b"><div class="pscreen-t"><b>${esc(s.screen)}</b><span class="pill ${cls}">${label}</span></div>
         ${f ? `<div class="m">${esc(LABEL[f.file.replace(/\.html$/, '')] || f.file)}${f.reading?.nom ? ` · « ${esc(f.reading.nom)} »` : ''}${f.reading?.famille ? ` · ${esc(f.reading.famille)}` : ''}</div>${f.reason ? `<div class="pscreen-r">${esc(f.reason)}</div>` : ''}` : ''}</div></a>`;
     };
@@ -136,7 +141,7 @@ const pages = {
       <h2 class="sec">Écrans <small>${(p.screens || []).filter(s => s.status === 'choisi').length}/${(p.screens || []).length} choisis</small></h2>
       ${(p.screens || []).length ? `<div class="pscreens">${p.screens.map(screen).join('')}</div>` : '<div class="empty">Liste les écrans dans <code>parcours.md</code> (ou <code>design.config.json → screens</code>), puis compare-les un par un.</div>'}
       <h2 class="sec">Références clés <small>moodboard</small></h2>
-      ${(p.keyRefs || []).length ? `<div class="prefs">${p.keyRefs.map(r => `<button class="panel pref" data-ref="${esc(r.id)}">${r.image ? `<img src="/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="" loading="lazy">` : ''}<div class="pref-b"><b>${esc(r.title || '')}</b><div class="m">${esc([r.product, r.screen].filter(Boolean).join(' · '))}</div><div class="pref-p">${esc(r.pattern)}</div></div></button>`).join('')}</div>` : '<div class="empty">Pas encore de références avec des patterns extraits.</div>'}`;
+      ${(p.keyRefs || []).length ? `<div class="prefs">${p.keyRefs.map(r => `<button class="panel pref" data-ref="${esc(r.id)}">${r.image ? `<img src="${B}/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="" loading="lazy">` : ''}<div class="pref-b"><b>${esc(r.title || '')}</b><div class="m">${esc([r.product, r.screen].filter(Boolean).join(' · '))}</div><div class="pref-p">${esc(r.pattern)}</div></div></button>`).join('')}</div>` : '<div class="empty">Pas encore de références avec des patterns extraits.</div>'}`;
   },
 
   vision(d) {
@@ -151,7 +156,7 @@ const pages = {
   moodboard(d) {
     const refs = d.moodboard.refs || [];
     const card = r => `<button class="panel ref" data-ref="${esc(r.id)}">
-        ${r.image ? `<img src="/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="${esc(r.title)}" loading="lazy">` : `<div class="linkcard">${esc(r.source || host(r.url) || 'lien')}</div>`}
+        ${r.image ? `<img src="${B}/design/moodboard/${esc(r.image)}?v=${state.stamp}" alt="${esc(r.title)}" loading="lazy">` : `<div class="linkcard">${esc(r.source || host(r.url) || 'lien')}</div>`}
         ${swatches(r.colors)}
         <div class="ref-b">
           <div class="ref-t">${esc(r.title || host(r.url) || 'Sans titre')}</div>
@@ -176,7 +181,7 @@ const pages = {
   importer(d) {
     const st = { running: 'Import…', done: 'Importé', dup: 'Déjà présent', error: 'Échec', manual: 'Capture requise' };
     const row = i => `<div class="panel imp ${i.status}">
-        ${i.ref?.image ? `<img src="/design/moodboard/${esc(i.ref.image)}?v=${state.stamp}" alt="">` : `<div class="imp-ph">${i.status === 'running' ? '…' : esc(host(i.url) || '?')}</div>`}
+        ${i.ref?.image ? `<img src="${B}/design/moodboard/${esc(i.ref.image)}?v=${state.stamp}" alt="">` : `<div class="imp-ph">${i.status === 'running' ? '…' : esc(host(i.url) || '?')}</div>`}
         <div class="imp-b">
           <div class="imp-t">${esc(i.ref?.title || i.url)}</div>
           <div class="imp-u"><span class="st ${i.status}">${st[i.status]}</span>${i.ref?.via ? ` · ${esc({ capture: 'capture de la page', 'og:image': 'image de partage', image: 'image directe', lien: 'lien seul' }[i.ref.via] || i.ref.via)}` : ''} · <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(host(i.url))}</a></div>
@@ -249,7 +254,7 @@ const pages = {
   },
 
   marque(d) {
-    const tiles = f => ['bg', 'surface', 'fg'].map(b => `<div class="logo-tile" style="background:var(--color-${b})"><img src="/design/brand/${esc(f)}?v=${state.stamp}" alt="${esc(f)}"></div>`).join('');
+    const tiles = f => ['bg', 'surface', 'fg'].map(b => `<div class="logo-tile" style="background:var(--color-${b})"><img src="${B}/design/brand/${esc(f)}?v=${state.stamp}" alt="${esc(f)}"></div>`).join('');
     return head('Marque', 'Logos et assets de <code>design/brand/</code>, sur les fonds du projet.') +
       (d.brand.length ? d.brand.map(f => `<h2 class="sec">${esc(f)}</h2><div class="logos">${tiles(f)}</div>`).join('')
         : `<div class="empty">Pas encore de logo pour ${esc(d.config.name || 'ton app')}. Dépose-le (SVG de préférence) dans <code>design/brand/</code>, ou demande à Claude des propositions avec <code>/design-direction</code>.</div>`);
@@ -273,8 +278,8 @@ const pages = {
     const app = `<h2 class="sec">Composants de l'app <small>design/components/*.html</small></h2>` +
       (dir ? `<div class="cmp-row" style="margin-bottom:12px"><span class="m">Tirés de la direction retenue (${esc(dir.nom || dir.file)}) : boutons, cartes, listes… tels qu'ils y sont dessinés.</span><button class="btn sm" data-extract ${state.running ? 'disabled' : ''}>${d.components.length ? 'Ré-extraire' : 'Extraire les composants'}</button></div>` : '') +
       (state.log.length && state.extracting ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : '') +
-      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b><a class="btn sm ghost" href="/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
-        <iframe src="/design/components/${esc(c.file)}?v=${state.stamp}" data-autoheight title="${esc(c.name)}"></iframe></div>`).join('')}</div>`
+      (d.components.length ? `<div class="frames">${d.components.map(c => `<div class="panel frame"><div class="frame-h"><b>${esc(c.name)}</b><a class="btn sm ghost" href="${B}/design/components/${esc(c.file)}" target="_blank">Ouvrir ↗</a></div>
+        <iframe src="${B}/design/components/${esc(c.file)}?v=${state.stamp}" data-autoheight title="${esc(c.name)}"></iframe></div>`).join('')}</div>`
         : `<div class="empty">${dir ? 'Aucun composant de ton app pour l\'instant. Clique « Extraire les composants » : la proposition retenue est découpée en composants réutilisables (lecteur, cartes, listes…), avec tes tokens. En ligne de commande : <code>getdesign components</code>.'
           : 'Aucun composant de ton app pour l\'instant. Dans Versions, choisis une proposition puis « En faire la direction du projet » : tu pourras ensuite en extraire les composants ici. Quand Claude crée un composant pour l\'app, il l\'ajoute aussi dans <code>design/components/</code>.'}</div>`);
     // Le kit générique (contenu neutre) ne sert qu'à contrôler des tokens encore par défaut : dès que le projet a
@@ -312,7 +317,7 @@ const pages = {
     const card = k => {
       const file = k + '.html', fb = cur.feedback?.[file] || {}, st = cur.status?.[k] || (cur.files.includes(file) ? 'done' : '');
       const body = st === 'done' || cur.files.includes(file)
-        ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="/design/versions/${esc(cur.id)}/${esc(file)}?v=${state.stamp}" title="${esc(k)}" loading="lazy"></iframe></div>`
+        ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="${B}/design/versions/${esc(cur.id)}/${esc(file)}?v=${state.stamp}" title="${esc(k)}" loading="lazy"></iframe></div>`
         : st === 'error' ? `<div class="status err">${esc(cur.errors?.[k] || 'Erreur')}</div>`
           : st === 'interrupted' ? `<div class="status err">Génération interrompue (processus arrêté). Relance la comparaison.</div>`
             : `<div class="status">${st === 'reading' ? 'Lecture du contexte…' : 'Génération en cours…'}</div>`;
@@ -333,7 +338,7 @@ const pages = {
           <button class="btn sm ghost ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre">Rejeter</button>
           ${cur.adopted === file ? '<span class="btn sm ghost" style="color:var(--st-ok)">✓ Choix final</span>' : `<button class="btn sm ghost" data-adopt title="Choix final pour cet écran">Choisir</button>`}
           <button class="btn sm ghost" data-focus="${esc(k)}">${state.focus ? 'Réduire' : 'Agrandir'}</button>
-          <a class="btn sm ghost" href="/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
+          <a class="btn sm ghost" href="${B}/design/versions/${esc(cur.id)}/${esc(file)}" target="_blank">↗</a></div></div>
         ${reading}${critic}${body}
         <div class="vcard-f"><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${(fb.rating || 0) >= n ? 'on' : ''}" aria-label="${n} sur 5">★</button>`).join('')}</div>
           <textarea class="f" data-comment placeholder="Ce que tu gardes, ce qui ne va pas…">${esc(fb.comment || '')}</textarea></div>${why || lib ? `<div class="vcard-why">${why}${lib}</div>` : ''}</div>`;
@@ -368,7 +373,7 @@ const pages = {
       ${state.log.length ? `<div class="log" id="log">${esc(state.log.join('\n'))}</div>` : ''}</form>`;
     const cur = b.list.find(x => x.id === state.bench) || b.list[0];
     const pair = p => {
-      const v = p.vote, src = side => `/design/bench/${esc(cur.id)}/${esc(p.provider)}/${side}.html?v=${state.stamp}`;
+      const v = p.vote, src = side => `${B}/design/bench/${esc(cur.id)}/${esc(p.provider)}/${side}.html?v=${state.stamp}`;
       const label = side => v ? ` · <b>${p.reveal?.[side] === 'getdesign' ? 'getdesign' : 'à froid'}</b>${v.choice === side ? ' ✓' : ''}` : '';
       return `<div class="panel bpair" data-pair="${esc(p.provider)}"><div class="vcard-h"><b>Paire ${esc(LABEL[p.provider] || p.provider)}</b>${v ? `<span class="m">${v.winner === 'egal' ? 'égalité' : `gagnant : ${v.winner === 'getdesign' ? 'getdesign' : 'à froid'}`}</span>` : '<span class="m">origine masquée</span>'}</div>
         <div class="bsides">${['a', 'b'].map(side => `<div><div class="bside-h">${side.toUpperCase()}${label(side)} <a href="${src(side)}" target="_blank">↗</a></div><div class="viewport" data-vp="${state.viewport}"><iframe src="${src(side)}" loading="lazy" title="${side}"></iframe></div></div>`).join('')}</div>
@@ -411,8 +416,8 @@ function render() {
   if (a && $('#main').contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'color') { state.pending = true; return; }
   state.pending = false;
   const r = ROUTES.some(([k]) => k === route()) ? route() : 'projet';
-  $('#proj-name').textContent = d.config.name || 'getdesign';
-  document.title = `${d.config.name || 'Design'} · Studio`;
+  renderSwitcher();
+  document.title = `${state.current?.name || d.config.name || 'Design'} · getdesign Studio`;
   const counts = { moodboard: (d.moodboard.refs || []).length, composants: d.components.length, versions: d.versions.length, banc: (d.bench?.list || []).length };
   $('#nav').innerHTML = ROUTES.map(([k, l]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</a>`).join('');
   const y = scrollY;
@@ -485,7 +490,7 @@ async function fillMissingColors() {
   for (const r of state.data?.moodboard.refs || []) {
     if (!r.image || r.colors || /\.svg$/i.test(r.image) || state.colorTried.has(r.id)) continue;
     state.colorTried.add(r.id);
-    const colors = await colorsOf(`/design/moodboard/${r.image}`);
+    const colors = await colorsOf(`${B}/design/moodboard/${r.image}`);
     if (colors?.length) await api(`/api/refs/${r.id}`, { method: 'PATCH', body: { colors } }).catch(() => {});
   }
 }
@@ -519,7 +524,7 @@ function openRef(id) {
   const bg = document.createElement('div'); bg.className = 'drawer-bg';
   bg.innerHTML = `<div class="drawer" role="dialog" aria-label="Référence">
     <div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Référence</span><button class="btn sm ghost" data-close>Fermer</button></div>
-    ${r.image ? `<img src="/design/moodboard/${esc(r.image)}" alt="">` : ''}
+    ${r.image ? `<img src="${B}/design/moodboard/${esc(r.image)}" alt="">` : ''}
     ${swatches(r.colors, true)}${r.description ? `<p class="ref-n">${esc(r.description)}</p>` : ''}
     <div class="field-row">
       <label class="field"><span class="label">Verdict</span><select class="f" data-k="verdict">${[['', '—'], ['keep', 'À suivre'], ['avoid', 'À éviter']].map(([v, l]) => `<option value="${v}" ${(r.verdict || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -680,14 +685,14 @@ window.addEventListener('hashchange', () => { state.focus = null; render(); scro
 
 /* ---------- Live ---------- */
 function connect() {
-  const es = new EventSource('/events');
+  const es = new EventSource('/events?p=' + encodeURIComponent(PID));
   es.onopen = () => $('#live').classList.remove('off');
   es.onerror = () => $('#live').classList.add('off');
   es.addEventListener('change', async ev => {
     const { files } = JSON.parse(ev.data);
     state.stamp = Date.now();
     if (files.some(f => f.startsWith('build') || f === 'tokens.json')) {
-      const l = $('#project-tokens'); l.href = '/tokens.css?v=' + state.stamp;
+      const l = $('#project-tokens'); l.href = B + '/tokens.css?v=' + state.stamp;
       await new Promise(ok => { l.onload = ok; setTimeout(ok, 400); });
     }
     await load();
@@ -708,5 +713,143 @@ function connect() {
   });
 }
 
-load().catch(e => { $('#main').innerHTML = `<div class="empty">Impossible de lire le dossier design : ${esc(e.message)}</div>`; });
-connect();
+boot();
+
+/* ---------- Projets : un espace par app ---------- */
+async function boot() {
+  let list;
+  try { list = await api('/api/projects'); } catch { list = { projects: [], defaultId: null }; }
+  state.projects = list.projects;
+  if (!PID || !list.projects.some(p => p.id === PID && !p.missing)) {
+    const wanted = PID;
+    const last = localStorage.getItem('getdesign.project');
+    PID = (list.projects.find(p => p.id === last && !p.missing) || list.projects.find(p => p.id === list.defaultId) || list.projects.find(p => !p.missing))?.id || '';
+    if (wanted && wanted !== PID) toast(`Projet « ${wanted} » introuvable`, true);
+    if (PID) history.replaceState(null, '', `?p=${encodeURIComponent(PID)}${location.hash}`);
+  }
+  if (!PID) { renderSwitcher(); $('#nav').innerHTML = ''; $('#main').innerHTML = noProjectPage(); return; }
+  B = '/p/' + encodeURIComponent(PID);
+  localStorage.setItem('getdesign.project', PID);
+  state.current = list.projects.find(p => p.id === PID);
+  $('#project-tokens').href = B + '/tokens.css';
+  renderSwitcher();
+  try { await load(); } catch (e) { $('#main').innerHTML = `<div class="empty">Impossible de lire le dossier design de ce projet : ${esc(e.message)}</div>`; }
+  connect();
+  setInterval(refreshProjects, 15000);
+}
+
+async function refreshProjects() {
+  try {
+    const l = await api('/api/projects');
+    state.projects = l.projects; state.current = l.projects.find(p => p.id === PID) || state.current;
+    if (!$('.psw-menu')) renderSwitcher();
+  } catch {}
+}
+
+const short = p => String(p || '').replace(/^\/(Users|home)\/[^/]+/, '~');
+
+function renderSwitcher() {
+  const c = state.current;
+  const n = (state.projects || []).length;
+  $('#proj-switch').innerHTML = `<button class="psw" data-psw aria-haspopup="true" title="Changer de projet">
+      <span class="psw-mark" aria-hidden="true">${esc((c?.name || '+').trim().charAt(0).toUpperCase())}</span>
+      <span class="psw-t"><span class="proj">${esc(c?.name || 'Aucun projet')}</span><span class="psw-path">${esc(c ? short(c.root) : 'Ajoute une app')}</span></span>
+      <span class="psw-caret" aria-hidden="true">${n > 1 ? n + ' ' : ''}▾</span>
+    </button>`;
+}
+
+function switcherMenu() {
+  const items = (state.projects || []).map(p => `<button class="psw-item${p.id === PID ? ' on' : ''}" data-go="${esc(p.id)}" ${p.missing ? 'disabled' : ''}>
+      <b>${esc(p.name)}${p.busy ? ' <span class="busy" title="Une génération tourne">●</span>' : ''}</b><span>${esc(short(p.root))}${p.missing ? ' · dossier introuvable' : ''}</span></button>`).join('');
+  const m = document.createElement('div'); m.className = 'psw-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<div class="label">Projets</div>${items || '<div class="hint">Aucun projet</div>'}
+    <div class="psw-sep"></div>
+    <button class="psw-item" data-add><b>+ Ajouter un projet</b><span>Le dossier d'une autre app</span></button>
+    ${state.current ? `<button class="psw-item" data-rename><b>Renommer « ${esc(state.current.name)} »</b></button>
+    <button class="psw-item" data-forget><b>Retirer du Studio</b><span>Ne supprime aucun fichier</span></button>` : ''}`;
+  return m;
+}
+
+function goProject(id) {
+  if (id === PID) return;
+  localStorage.setItem('getdesign.project', id);
+  // Rechargement complet : état, journal, imports en cours et live reload repartent de zéro pour le nouveau projet.
+  location.href = `/?p=${encodeURIComponent(id)}${location.hash || ''}`;
+}
+
+document.addEventListener('click', async e => {
+  const menu = $('.psw-menu');
+  if (e.target.closest('[data-psw]')) { if (menu) return menu.remove(); await refreshProjects(); $('#proj-switch').append(switcherMenu()); return; }
+  if (e.target.closest('[data-add-first]')) return openAddProject();
+  if (!menu) return;
+  if (!e.target.closest('.psw-menu')) return menu.remove();
+  const go = e.target.closest('[data-go]');
+  if (go) return goProject(go.dataset.go);
+  if (e.target.closest('[data-add]')) { menu.remove(); return openAddProject(); }
+  if (e.target.closest('[data-rename]')) {
+    menu.remove();
+    const name = prompt('Nom du projet', state.current.name);
+    if (name?.trim()) {
+      try { await api(`/api/projects/${encodeURIComponent(PID)}`, { method: 'PATCH', body: { name } }); await refreshProjects(); renderSwitcher(); render(); } catch (err) { toast(err.message, true); }
+    }
+    return;
+  }
+  if (e.target.closest('[data-forget]')) {
+    menu.remove();
+    if (!confirm(`Retirer « ${state.current.name} » du Studio ?\nSon dossier design/ reste intact : tu pourras le rajouter.`)) return;
+    try { await api(`/api/projects/${encodeURIComponent(PID)}`, { method: 'DELETE' }); localStorage.removeItem('getdesign.project'); location.href = '/'; } catch (err) { toast(err.message, true); }
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('.psw-menu')?.remove(); });
+
+function noProjectPage() {
+  return `<div class="empty" style="margin-top:10vh">
+    <h2 style="margin-top:0">Bienvenue dans getdesign Studio</h2>
+    Chaque app a son propre espace : moodboard, tokens, versions, goût appris.<br>
+    Ajoute le dossier d'une app pour commencer.<br><br><button class="btn primary" data-add-first>+ Ajouter un projet</button></div>`;
+}
+
+function openAddProject() {
+  const bg = document.createElement('div'); bg.className = 'drawer-bg';
+  bg.innerHTML = `<div class="drawer" role="dialog" aria-label="Ajouter un projet">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Ajouter un projet</span><button class="btn sm ghost" data-close>Fermer</button></div>
+    <p class="hint">Choisis le dossier de l'app (celui qui contient, ou contiendra, <code>design/</code>). Chaque projet garde tout dans son propre dossier ; seule la bibliothèque de références est partagée.</p>
+    <label class="field"><span class="label">Dossier de l'app</span><input class="f" data-path placeholder="~/mon-app" autocomplete="off"></label>
+    <label class="field"><span class="label">Nom affiché (facultatif)</span><input class="f" data-name placeholder="Mon app"></label>
+    <div class="browse" data-browse></div>
+    <div data-msg></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px"><button class="btn primary" data-submit>Ajouter ce dossier</button></div></div>`;
+  document.body.append(bg);
+  const input = bg.querySelector('[data-path]');
+  const browseTo = async path => {
+    try {
+      const r = await api('/api/browse?path=' + encodeURIComponent(path || '~'));
+      input.value = r.path;
+      bg.querySelector('[data-msg]').innerHTML = '';
+      bg.querySelector('[data-browse]').innerHTML = `<div class="browse-h"><span class="mono">${esc(short(r.path))}</span>${r.hasDesign ? '<span class="tag">design/ trouvé</span>' : ''}</div>
+        ${r.parent ? `<button class="browse-i" data-dir="${esc(r.parent)}">↑ Dossier parent</button>` : ''}
+        ${r.dirs.map(d => `<button class="browse-i" data-dir="${esc(d.path)}">${esc(d.name)}${d.hasDesign ? ' <span class="tag">design/</span>' : ''}</button>`).join('') || '<div class="hint">Aucun sous-dossier</div>'}`;
+    } catch (err) { bg.querySelector('[data-browse]').innerHTML = `<div class="hint">${esc(err.message)}</div>`; }
+  };
+  browseTo(state.current ? state.current.root.replace(/\/[^/]+$/, '') || '/' : '~');
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); browseTo(input.value); } });
+  const submit = async initIt => {
+    const msg = bg.querySelector('[data-msg]');
+    const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: input.value, name: bg.querySelector('[data-name]').value, init: !!initIt }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      toast(j.created ? `Projet ajouté : ${j.project.name}` : `Déjà enregistré : ${j.project.name}`);
+      if (j.project.id === PID) bg.remove(); else goProject(j.project.id);
+    } else if (j.needsInit) {
+      msg.innerHTML = `<div class="hint">${esc(j.error)} getdesign peut l'installer ici : dossier design/, skills Claude Code et section Design dans CLAUDE.md. Rien d'existant n'est écrasé.</div>
+        <button class="btn" data-init style="margin-top:8px">Installer getdesign dans ce dossier</button>`;
+    } else msg.innerHTML = `<div class="hint" style="color:var(--st-hot)">${esc(j.error || r.statusText)}</div>`;
+  };
+  bg.addEventListener('click', e => {
+    if (e.target === bg || e.target.closest('[data-close]')) return bg.remove();
+    const d = e.target.closest('[data-dir]'); if (d) return browseTo(d.dataset.dir);
+    if (e.target.closest('[data-submit]')) return submit(false);
+    if (e.target.closest('[data-init]')) return submit(true);
+  });
+  input.focus();
+}

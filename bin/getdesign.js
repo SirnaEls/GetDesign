@@ -15,7 +15,7 @@ import { writeTasteMd, tasteProfile } from '../lib/taste.js';
 import { runBench, listBenches, vote, benchScore } from '../lib/bench.js';
 import { projectSummary, adoptProposal, adoptDirection, revertDirection } from '../lib/project.js';
 import { extractComponents } from '../lib/components.js';
-import { scrapeToBank, readBank, bankStats, searchBank, findEntry, addItem, updateSite, removeEntry, useInProject as useBankInProject, itemText, siteText, bankHome, CIRCLES, ITEM_TYPES } from '../lib/bank.js';
+import { scrapeToBank, appToBank, readBank, bankStats, searchBank, findEntry, addItem, updateSite, removeEntry, useInProject as useBankInProject, itemText, siteText, bankHome, CIRCLES, ITEM_TYPES } from '../lib/bank.js';
 import { serveMcp, installMcp } from '../lib/mcp.js';
 import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
@@ -90,6 +90,8 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
       --tags a,b  --mood calme,monumental  --source awwwards  --use (copie dans le moodboard)
   getdesign bank                  Banque de design partagée entre projets (~/.getdesign/bank)
   getdesign bank sites | search "<qualités>" [--type motion] | show <id>
+  getdesign bank app <nom|lien App Store> [--why …] [--circle niveau] [--country fr]
+                                  Range une app mobile (captures App Store publiques, couleurs mesurées)
   getdesign bank add <site> --type component|layout|motion|interaction|typo|palette|texture|imagery|navigation|principle
                        --name "…" --spec "quoi + mesures" --why "…" --transpose "…" [--shot section-03.jpg]
   getdesign bank rate <site> --score 1-5 [--verdict reject]  ·  bank reject <site>  ·  bank remove <id>
@@ -224,7 +226,7 @@ const FLAGS = {
   refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
-  bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
+  bank: ['country', 'force', 'type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
   mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
   propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
 };
@@ -457,6 +459,10 @@ try {
       } else if (action === 'show') {
         const { kind, entry } = findEntry(more[0] || '');
         console.log(kind === 'item' ? itemText(entry) : siteText(entry, { full: true }));
+      } else if (action === 'app') {
+        if (!more.length) throw new Error('Usage : getdesign bank app <nom|lien App Store|id> [--why …] [--circle niveau] [--tags …] [--mood …] [--country fr]');
+        const { site, cached } = await appToBank(more.join(' '), { why: str(args.why), circle: str(args.circle), tags: str(args.tags), mood: str(args.mood), country: str(args.country) || 'us', force: !!args.force, log: m => console.log(m) });
+        console.log(`${cached ? '•' : '✓'} ${siteText(site, { full: true })}`);
       } else if (action === 'add') {
         const { item, warnings } = addItem({ site: str(args.site) || more[0], type: str(args.type), name: str(args.name), spec: str(args.spec), why: str(args.why) || '', transpose: str(args.transpose) || '', shot: str(args.shot), tags: str(args.tags), mood: str(args.mood), screens: str(args.screens), score: args.score });
         console.log(`✓ ${itemText(item)}`);

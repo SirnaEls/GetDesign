@@ -83,7 +83,7 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   jusqu'à ce que le rendu tienne face aux références
   getdesign capture [version] [fichiers…] [--frames]
                                   Refait les captures (avec --frames : images pendant l'animation)
-  getdesign apps search "<terme>" [--store apple|play|all] [--country fr]
+  getdesign apps search "<terme>" [--store apple|play|all] [--platform ios|mac] [--country fr]
                                   Cherche des apps publiées (App Store sans clé, Google Play) : note,
                                   avis, captures. La barre de niveau produit d'un projet.
   getdesign apps add <apple:id|play:id|url>… --why "…" [--use] [--screen "Lecteur"]
@@ -230,7 +230,7 @@ const FLAGS = {
   refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
-  apps: ['store', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
+  apps: ['store', 'platform', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
   mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
   propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
@@ -450,7 +450,7 @@ try {
       const [action, ...more] = args._;
       if (action === 'search' || action === 'find') {
         if (!more.length) throw new Error('Usage : getdesign apps search "<terme>" [--store apple|play|all] [--country fr] [--limit 8]');
-        const r = await searchApps(more.join(' '), { store: str(args.store) || 'apple', country: str(args.country) || 'fr', limit: Number(args.limit) || 8 });
+        const r = await searchApps(more.join(' '), { store: str(args.store) || 'apple', platform: str(args.platform) || 'ios', country: str(args.country) || 'fr', limit: Number(args.limit) || 8 });
         if (!r.length) console.log('Aucune app trouvée.');
         for (const a of r) console.log(appText(a) + '\n');
         if (r.length) console.log('Garde les meilleures (note, avis, et surtout la qualité des écrans) : getdesign apps add apple:<id> --why "ce qu\'elle fait mieux que les autres" --use');

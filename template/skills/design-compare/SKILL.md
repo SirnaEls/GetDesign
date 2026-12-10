@@ -10,7 +10,7 @@ Pour une v1 premium, la voie par défaut est `/design-craft` : une seule directi
 ## Avant de lancer
 1. `design/concept.md` doit être rempli (`/design-concept`) et `getdesign research` doit passer (`/design-research`, autonome). Sinon les trois directions retombent sur la version à battre : ce qu'un simple prompt aurait donné.
 2. Rédige une demande qui décrit **l'écran et son contenu, pas le design** : à qui il sert, à quel moment, quelles données réelles, quelle action principale, quel format.
-   - Bon : « Accueil pour un pratiquant qui ouvre l'app pour lancer vite une sourate : reprise de la dernière écoute (Mishary Alafasy, Al-Kahf, 12:40 sur 24:18), 8 récitateurs, navigation basse Accueil, Recherche, Favoris. Mobile 390px. »
+   - Bon (forme) : « <Écran> pour <qui>, qui l'ouvre pour <action principale> : <contenu réel, avec de vraies valeurs : noms, durées, quantités>, <ce qui est autour : navigation, éléments persistants>. Mobile 390px. »
    - Mauvais : ajouter « fond #090a0b, accent #d9b36c, Literata, rayons 8-14px, structure hero + liste ». Les trois directions exécutent alors la même consigne et rendent la même chose. Les choix de design vont dans `tokens.json` et `rules.md`, pas dans la demande.
    - Une contrainte vraiment dure (accessibilité, contenu obligatoire, interdit culturel) a sa place dans la demande ou dans `rules.md`.
 

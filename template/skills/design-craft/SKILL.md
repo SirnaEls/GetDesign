@@ -17,11 +17,11 @@ Le skill `design-savoir-faire` contient le métier : typographie, couleur, mise 
 Choisis les vraies ressources avec le MCP `getdesign` : `fonts_search` (fontes, axes, écritures), `icons_search` (un jeu d'icônes SVG), `color_check` (contrastes, rampe OKLCH, sombre), `images_search` (photos libres si le projet n'en a pas).
 
 ## Écrire la lecture (5 minutes, pas plus)
-Dans `/tmp/lecture.json` : `famille`, `these`, `structure.archetype`, `palette`, `typo`, `matiere`, `mouvement`, `signature`, `moment_signature` (comment l'écran le met en scène), `emprunts` (2 à 4 éléments MESURÉS de la banque : ce que tu leur prends, comment tu le transposes), `loin_de_la_version_a_battre`. Choisis la famille librement ; ne t'enferme pas dans la dernière utilisée sur le projet.
+Dans `design/work/lecture.json` : `famille`, `these`, `structure.archetype`, `palette`, `typo`, `matiere`, `mouvement`, `signature`, `moment_signature` (comment l'écran le met en scène), `emprunts` (2 à 4 éléments MESURÉS de la banque : ce que tu leur prends, comment tu le transposes), `loin_de_la_version_a_battre`. Choisis la famille librement ; ne t'enferme pas dans la dernière utilisée sur le projet.
 
 ## v1 : rendu
 **Pour une app, la v1 par défaut est un prototype complet, pas un écran.** Un seul fichier HTML autonome qui contient tous les écrans du parcours principal (accueil, recherche, liste, détail, écran clé), la navigation, l'élément persistant (lecteur, panier…), les feuilles et les transitions entre eux, avec du vrai contenu (toutes les entrées réelles : les 114 sourates, les 8 voix, les vrais produits…). L'utilisateur juge une app en la manipulant, pas sur une capture d'accueil. Un écran seul seulement s'il le demande (« l'écran X »).
-Un seul fichier HTML autonome (`/tmp/<ecran>-v1.html`) :
+Un seul fichier HTML autonome (`design/work/<ecran>-v1.html`) :
 - `<link rel="stylesheet" href="/tokens.css">`, variables dans `:root`, vraies images `/design/assets/…`, vraies données du brief (jamais de lorem).
 - Typographie réelle : une vraie paire de polices (Google Fonts ou système assumé), une échelle tranchée, des interlignages et approches réglés au pixel, chiffres tabulaires où il faut.
 - Rythme : une grille, des marges généreuses ou au contraire serrées par choix, pas les espacements par défaut.
@@ -29,9 +29,11 @@ Un seul fichier HTML autonome (`/tmp/<ecran>-v1.html`) :
 - Mouvement : une entrée orchestrée (décalages, courbes `cubic-bezier` mesurées dans la banque), le moment signature animé, `prefers-reduced-motion`.
 - Mobile d'abord si la demande dit 390 px ; cibles ≥ 44 px, contrastes AA.
 
-Enregistre :
+Contrôle, puis enregistre :
 ```bash
-getdesign propose "<la demande de l'écran>" --file /tmp/<ecran>-v1.html --screen "<Écran>" --by claude --reading /tmp/lecture.json
+getdesign check design/work/<ecran>-v1.html --parcours   # bloquant ou erreur : corrige d'abord
+getdesign lint design/work/<ecran>-v1.html               # tout hors tokens est une décision à justifier ou à corriger
+getdesign propose "<la demande de l'écran>" --file design/work/<ecran>-v1.html --screen "<Écran>" --by claude --reading design/work/lecture.json
 ```
 La commande crée la version, fait la capture et des images pendant l'animation d'entrée (`claude-1.t0150.jpg`, `.t0600`, `.t1200`, `.t2400`).
 
@@ -41,7 +43,7 @@ La commande crée la version, fait la capture et des images pendant l'animation 
 2. Lis le fichier de `design-savoir-faire` du domaine le plus faible, puis corrige TOUS les écarts dans un nouveau fichier, sans changer de direction : rends-la plus elle-même, pas plus sage.
 3. Enregistre-la comme itération :
    ```bash
-   getdesign iterate <version> "Passe de finition : <les écarts corrigés>" --file /tmp/<ecran>-v2.html --by claude
+   getdesign iterate <version> "Passe de finition : <les écarts corrigés>" --file design/work/<ecran>-v2.html --by claude
    ```
    La base est la dernière itération (sinon ta v1) ; `--from v3` pour repartir d'une autre. Chaque itération est capturée avec ses images d'animation.
 Avant la dernière passe, fais le test du niveau produit de `niveau-produit.md` (pour une app), le contrôle de `anti-slop.md` et le test du miroir de `finitions.md`.

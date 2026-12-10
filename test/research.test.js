@@ -60,10 +60,10 @@ test('audit : un moodboard de pages d\'accueil sans patterns est refusé, un moo
   // Le même projet après une vraie recherche : des écrans d'apps comparables, avec patterns.
   const P = 'Rangée de portraits 72 px, nom 13 px dessous → on reconnaît une voix avant de lire → grille 3 colonnes de récitateurs';
   writeRefs(dir, { refs: [
-    { id: '1', title: 'Pocket Casts home', kind: 'screen', screen: 'Accueil', product: 'Pocket Casts', verdict: 'keep', patterns: [P] },
-    { id: '2', title: 'Libby shelf', kind: 'screen', screen: 'accueil', product: 'Libby', verdict: 'keep', patterns: [P] },
-    { id: '3', title: 'Endel player', kind: 'screen', screen: 'Lecteur', product: 'Endel', verdict: 'keep', patterns: [P] },
-    { id: '4', title: 'Overcast player', kind: 'screen', screen: 'lecteur', product: 'Overcast', verdict: 'keep', patterns: [P] },
+    { id: '1', title: 'Pocket Casts home', kind: 'screen', screen: 'Accueil', product: 'Pocket Casts', store: 'apple', verdict: 'keep', patterns: [P] },
+    { id: '2', title: 'Libby shelf', kind: 'screen', screen: 'accueil', product: 'Libby', store: 'apple', verdict: 'keep', patterns: [P] },
+    { id: '3', title: 'Endel player', kind: 'screen', screen: 'Lecteur', product: 'Endel', store: 'apple', verdict: 'keep', patterns: [P] },
+    { id: '4', title: 'Overcast player', kind: 'screen', screen: 'lecteur', product: 'Overcast', store: 'apple', verdict: 'keep', patterns: [P] },
     { id: '5', title: 'Lecture qui démarre', kind: 'motion', product: 'Endel', verdict: 'keep', patterns: ['Le bouton se transforme en onde en 240 ms'] },
     { id: '6', title: 'Quran app kitsch', kind: 'screen', screen: 'Accueil', product: 'X', verdict: 'avoid', avoid: 'dorures' },
   ] });
@@ -73,6 +73,11 @@ test('audit : un moodboard de pages d\'accueil sans patterns est refusé, un moo
   const O = 'Titre 180 px interligne 0.85 → le silence devient forme → nom de sourate monumental';
   const d0 = JSON.parse(readFileSync(join(dir, 'moodboard', 'refs.json'), 'utf8'));
   writeRefs(dir, { refs: [...d0.refs, ...[1, 2, 3, 4].map(n => ({ id: 'o' + n, title: 'Studio ' + n, kind: 'site', product: 'Studio ' + n, verdict: 'keep', circle: 'hors-categorie', patterns: [O] }))] });
+  // Sans écrans d'apps publiées, pas de barre de niveau produit.
+  const d1 = JSON.parse(readFileSync(join(dir, 'moodboard', 'refs.json'), 'utf8'));
+  writeRefs(dir, { refs: d1.refs.map(r => ({ ...r, store: undefined })) });
+  assert.match(auditResearch(dir).issues.join('\n'), /barre de niveau/);
+  writeRefs(dir, d1);
   a = auditResearch(dir);
   assert.deepEqual(a.issues, [], a.issues.join('\n'));
   assert.ok(a.ok);
@@ -162,4 +167,43 @@ test('verdict : une ancienne référence qui n\'a qu\'un « à éviter » est un
   writeFileSync(join(dir, 'moodboard', 'images', '1.png'), samplePng());
   assert.equal(moodboardImages(dir).length, 0);
   assert.match(buildContext(dir), /## Contre-exemples[\s\S]*Apple Podcasts/);
+});
+
+test('apps publiées : lecture des stores, rangement dans la banque, écrans copiés dans le moodboard, références de niveau', async () => {
+  const { parsePlayPage, bigAppleShot, parseAppRef, appToBank, searchApps } = await import('../lib/stores.js');
+  const { useInProject, readBank } = await import('../lib/bank.js');
+  const { levelRefs } = await import('../lib/context.js');
+  assert.equal(bigAppleShot('https://is1.mzstatic.com/x/y/01.png/320x480bb.jpg'), 'https://is1.mzstatic.com/x/y/01.png/1290x2796bb.jpg');
+  assert.deepEqual(parseAppRef('https://apps.apple.com/fr/app/quran/id1118663303'), { store: 'apple', appId: '1118663303' });
+  assert.deepEqual(parseAppRef('play:com.quran.labs.androidquran'), { store: 'play', appId: 'com.quran.labs.androidquran' });
+  assert.throws(() => parseAppRef('nimporte'), /non reconnue/);
+  const play = parsePlayPage('<h1><span itemprop="name">Quran for Android</span></h1><div aria-label="Rated 4.8 stars out of five stars"></div><img src="https://play-lh.googleusercontent.com/abc=w526-h296" alt="Screenshot 1 of 12"><img src="https://play-lh.googleusercontent.com/icon=w240" alt="Icon image">', 'com.quran');
+  assert.equal(play.name, 'Quran for Android'); assert.equal(play.rating, 4.8);
+  assert.deepEqual(play.screenshots, ['https://play-lh.googleusercontent.com/abc=w1080-h2400']);
+
+  // Faux App Store : recherche, fiche et captures servies en local.
+  const png = samplePng();
+  const store = await serve((req, e, res) => {
+    const app = { trackId: 42, trackName: 'Calme Radio', artistName: 'Studio', averageUserRating: 4.81, userRatingCount: 12000, primaryGenreName: 'Music', trackViewUrl: 'https://apps.apple.com/app/id42', screenshotUrls: [1, 2, 3, 4].map(n => `${store.url}/shot${n}.png/320x480bb.jpg`) };
+    if (req.url.startsWith('/search') || req.url.startsWith('/lookup')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ results: [app, { ...app, trackId: 7, trackName: 'Sans captures', screenshotUrls: [] }] })); }
+    res.writeHead(200, { 'content-type': 'image/png' }); res.end(png);
+  });
+  process.env.GETDESIGN_APPSTORE_URL = store.url;
+  process.env.GETDESIGN_HOME = join(tempDesign(), '..', 'home');
+  try {
+    const found = await searchApps('radio');
+    assert.deepEqual(found.map(a => a.name), ['Calme Radio']);
+    assert.equal(found[0].rating, 4.8);
+    const site = await appToBank('apple:42', { why: 'barre flottante en verre, mini-lecteur', max: 3 });
+    assert.equal(site.kind, 'app'); assert.equal(site.shots.length, 3); assert.equal(site.circle, 'produit');
+    assert.ok(readBank().sites.some(s => s.id === site.id));
+    const dir = tempDesign();
+    for (const s of site.shots) useInProject(dir, [site.id], { screen: 'Lecteur', shot: s.file });
+    const refs = JSON.parse(readFileSync(join(dir, 'moodboard', 'refs.json'), 'utf8')).refs;
+    assert.equal(refs.length, 3);
+    assert.ok(refs.every(r => r.kind === 'screen' && r.store === 'apple' && r.product === 'Calme Radio'));
+    const lvl = levelRefs(dir);
+    assert.equal(lvl.length, 1, 'une seule capture par app dans les références de niveau');
+    assert.match(lvl[0].label, /app publiée/);
+  } finally { await store.close(); delete process.env.GETDESIGN_APPSTORE_URL; delete process.env.GETDESIGN_HOME; }
 });

@@ -1,0 +1,27 @@
+{
+  "id": "immersif-media",
+  "name": "Immersif média",
+  "resume": "L'image, la couleur et le mouvement frappent fort ; le squelette (navigation, contrôles, typo utilitaire) reste silencieux pour protéger le spectacle.",
+  "pour": "musique, audio, vidéo, voyage, lecture, méditation, sport, toute app où le contenu est un média",
+  "mecanique": {
+    "echelle": "tension assumée : display 40 à 72 px contre contrôles 13 à 15 px ; visuels plein cadre ou à bords généreux",
+    "couleur": "motivée par le média actif : ambiance extraite de l'image (--media-ambient), jamais posée par défaut",
+    "profondeur": "3 plans au plus (média, contenu, contrôles flottants) ; l'œil sait où regarder en premier",
+    "motion": "1 à 2 transitions signatures à physique tendue (ressort), le reste discret et court"
+  },
+  "tokens": {
+    "radius": { "md": { "$value": "12px" }, "lg": { "$value": "20px" }, "xl": { "$value": "32px" } },
+    "ease": {
+      "out": { "$value": "cubic-bezier(0.32, 0.72, 0, 1)" },
+      "spring": { "$value": "linear(0, 0.067, 0.212, 0.381, 0.542, 0.68, 0.79, 0.871, 0.929, 0.968, 0.991, 1.005, 1.011, 1.013, 1.013, 1.011, 1.009, 1.007, 1.005, 1.003, 1.002, 1.001, 1.001, 1, 1)", "$description": "Ressort tendu (raideur 260, amortissement 26), 1,3 % de dépassement, à jouer sur --duration-spring" }
+    },
+    "duration": { "fast": { "$value": "160ms" }, "base": { "$value": "280ms" }, "spring": { "$value": "600ms" } }
+  },
+  "interdits": [
+    { "id": "easing-generique", "texte": "Jamais d'easing générique (ease, linear, ease-in-out, ou rien) sur les transitions principales (transform, clip-path, taille, position) : ressort ou courbe précise des tokens.", "regle": { "type": "easing-generique" } },
+    { "id": "texte-sur-image", "texte": "Jamais de texte posé brut sur une image : masque de contraste (scrim) calibré, mesuré par getdesign check.", "regle": { "type": "controle", "code": "contraste" } },
+    { "id": "halo-decoratif", "texte": "Jamais de halo ou de dégradé radial en couleur littérale : l'ambiance vient du média affiché (var(--media-ambient…)).", "regle": { "type": "halo-litteral" } },
+    { "id": "action-retardee", "texte": "Jamais d'animation qui retarde une action : pas de délai sur un bouton, retour au toucher sous 100 ms, la navigation n'attend pas la fin d'une animation.", "regle": { "type": "delai-action", "ms": 320 } },
+    { "id": "rebonds-partout", "texte": "Pas d'éléments qui rebondissent en boucle ou à chaque bouton : le spectacle est réservé au moment signature.", "regle": { "type": "animation-infinie" } }
+  ]
+}

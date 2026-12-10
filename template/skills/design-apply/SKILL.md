@@ -7,7 +7,7 @@ description: Applique le design system du projet pendant le développement de fe
 
 ## Avant de coder
 1. Lis `design/rules.md` (règles du projet en premier), `design/vision.md` → "Direction retenue", et le parcours concerné dans `design/parcours.md`.
-2. Regarde les tokens disponibles (`design/build/tokens.json`) et les composants de référence (`design/components/`, puis les composants déjà présents dans le code de l'app). Réutilise avant de créer.
+2. Regarde les tokens disponibles (`design/build/tokens.json`), les primitifs de l'archétype actif s'il y en a un (`design/archetype/primitives.html` + ses interdits dans `pack.md` ; `getdesign pack` les résume) et les composants de référence (`design/components/`, puis ceux déjà présents dans le code de l'app). Réutilise avant de créer : un composant absent se dérive des primitifs (mêmes tokens, mêmes rayons, même rythme). Relis-les à chaque nouvel écran : c'est quand le code métier s'accumule que les réflexes génériques reviennent.
 3. Si une version a été retenue pour cet écran dans `design/versions/*/meta.json` (`adopted`), pars de ce fichier et des commentaires `feedback`.
 
 ## En codant

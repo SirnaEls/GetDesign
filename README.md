@@ -124,6 +124,21 @@ Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la m�
 - Les images d'animation identiques au même octet près ne sont plus gardées.
 - Les skills ne donnent plus d'exemples de solutions tirées d'un projet précédent : des formes de raisonnement seulement, et `getdesign concept check` vérifie qu'un nouveau concept ne recycle pas un ancien.
 
+## Noyau et archétypes : la méthode fixe, l'esthétique interchangeable
+
+getdesign sépare deux couches, pour éviter à la fois le « clone de Linear » et le slop générique :
+
+| Couche | Rôle | Contenu |
+|---|---|---|
+| **Noyau** (`template/core/noyau.md`) | Le même pour tout projet | Primitifs codés avant les écrans, vrai contenu + 3 cas limites (`data-cas="titre-long"`, `"vide"`, `"erreur"`), critères mécaniques, 1 moment signature au plus par flux, passe de finition prouvée |
+| **Archétype** (`template/archetypes/<id>/`) | Interchangeable, **aucun par défaut** | Tokens de structure (rayons, ombres, courbes, durées), traitement de l'image, grammaire de motion, interdits propres vérifiés par `getdesign lint`, primitifs codés compacts (en-tête, liste, formulaire, bouton, vide, erreur) |
+
+Deux archétypes pilotes, volontairement opposés : **`atelier-dense`** (outil quotidien : dégradés, ombres lourdes, rayons > 8 px, boucles et délais sur les actions interdits) et **`immersif-media`** (média, image, mouvement : interdits l'easing générique sur les transitions principales, le texte brut sur image, le halo en couleur littérale déconnecté du média, l'animation qui retarde une action). Les 8 familles de design restent des lectures possibles ; les autres archétypes viendront après test en conditions réelles.
+
+- `getdesign archetype use <id>` copie **seulement** ce pack dans `design/archetype/` et reporte ses tokens de structure (couleurs et polices intactes ; `archetype off` remet tout). `getdesign pack` montre le payload servi (noyau + pack actif + signatures), sous un budget de 10 Ko.
+- **Moment signature** : `getdesign signature add --flux … --declencheur … --mecanique … --physique … --reduced …`. Refusé si un champ manque, si la physique est un adjectif ou `ease`, ou si le flux a déjà le sien. Dans le rendu, `data-signature` et `data-signature-trigger` : `getdesign check` clique le déclencheur en `prefers-reduced-motion: reduce` et signale tout déplacement (CSS, View Transitions ou ressort en JS).
+- **Passe de finition** : `getdesign finition start <fichier>` → retirer → `getdesign finition coupe --type conteneur|bordure|ombre|texte|decor|animation --quoi "…"` → `getdesign finition valider`. Refusée si le fichier n'a pas changé, si moins de 3 coupes se lisent dans le code (les mesures avant/après doivent baisser d'autant), si un cas limite manque, si un interdit de l'archétype reste, ou si `check` voit un débordement, un état muet ou une signature qui bouge en reduced-motion.
+
 ## Plusieurs apps, un espace chacune
 
 Le Studio gère plusieurs projets. Chaque app garde **tout** dans son propre dossier `design/` : moodboard, tokens, versions et comparaisons, goût appris, direction, composants, banc d'essai. Rien ne passe d'un projet à l'autre, sauf la bibliothèque de références par famille (`~/.getdesign/library`), partagée exprès.

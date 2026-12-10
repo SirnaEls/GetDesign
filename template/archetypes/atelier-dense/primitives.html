@@ -1,0 +1,28 @@
+<!-- Primitifs « Atelier dense » : l'os et le style, sans logique métier. Tokens : design/build/tokens.css -->
+<style>
+.ad{font:var(--text-sm)/1.45 var(--font-body);color:var(--color-fg);background:var(--color-bg);font-variant-numeric:tabular-nums}
+.ad-head{display:flex;align-items:center;gap:var(--spacing-3);height:48px;padding:0 var(--spacing-4);border-bottom:1px solid var(--color-border)}
+.ad-head h1{font-size:var(--text-base);font-weight:600;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ad-btn{height:32px;padding:0 var(--spacing-3);border-radius:var(--radius-md);border:1px solid var(--color-border);background:var(--color-bg);color:var(--color-fg);font:inherit;font-weight:500;transition:background-color var(--duration-fast) var(--ease-out)}
+.ad-btn:hover{background:var(--color-surface)}
+.ad-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.ad-btn--primary{background:var(--color-accent);color:var(--color-accent-fg);border-color:transparent}
+.ad-list{list-style:none;margin:0;padding:0}
+.ad-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--spacing-3);align-items:center;min-height:36px;padding:0 var(--spacing-4);border-bottom:1px solid var(--color-border)}
+.ad-row b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ad-row small{color:var(--color-muted);font-family:var(--font-mono)}
+.ad-field{display:grid;gap:var(--spacing-1);padding:var(--spacing-3) var(--spacing-4)}
+.ad-field input{height:32px;padding:0 var(--spacing-2);border:1px solid var(--color-border);border-radius:var(--radius-sm);font:inherit;color:inherit;background:var(--color-bg)}
+.ad-field input:focus-visible{outline:2px solid var(--color-focus);outline-offset:0}
+.ad-field [role=alert]{color:var(--color-danger);font-size:var(--text-xs)}
+.ad-state{padding:var(--spacing-8) var(--spacing-4);display:grid;gap:var(--spacing-2);justify-items:start;max-width:44ch}
+.ad-state p{margin:0;color:var(--color-muted)}
+@media (prefers-reduced-motion:reduce){.ad *{transition:none!important}}
+</style>
+<div class="ad">
+  <header class="ad-head"><h1 data-cas="titre-long">Rapprochement bancaire — Société Générale, compte courant professionnel n° 4471</h1><button class="ad-btn">Exporter</button><button class="ad-btn ad-btn--primary">Valider 12 lignes</button></header>
+  <ul class="ad-list"><li class="ad-row"><b>Facture F-2026-0418 · Atelier Brun</b><small>1 284,00 €</small></li><li class="ad-row"><b>Prélèvement URSSAF novembre</b><small>−3 912,55 €</small></li></ul>
+  <label class="ad-field">Libellé <input value="Loyer bureau décembre" aria-invalid="true" aria-describedby="e1"><span id="e1" role="alert">Ce libellé existe déjà sur une ligne rapprochée le 2 déc.</span></label>
+  <div class="ad-state" data-cas="vide"><strong>Aucune ligne à rapprocher</strong><p>Les opérations importées après le 30 nov. apparaîtront ici.</p><button class="ad-btn">Importer un relevé</button></div>
+  <div class="ad-state" data-cas="erreur" role="alert"><strong>Import interrompu à la ligne 214</strong><p>La date « 31/11/2026 » n'existe pas. Corrige-la dans le fichier puis relance.</p><button class="ad-btn">Réessayer</button></div>
+</div>

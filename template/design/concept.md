@@ -9,7 +9,7 @@ _À remplir._
 _D'où vient l'imaginaire visuel (un objet, un lieu, un geste, une matière, une époque) et pourquoi il sert ce produit._
 
 ## Le moment signature
-_L'instant précis où l'utilisateur se dit « ah ». Où, quand, ce qui se passe, ce qu'on ressent._
+_L'instant précis où l'utilisateur se dit « ah ». Où, quand, ce qui se passe, ce qu'on ressent. Spec technique (4 champs, 1 par flux clé) : `getdesign signature add`, rangée dans `signatures.json`._
 
 ## La version à battre
 _Ce que n'importe quel LLM produirait avec un simple prompt pour ce produit. Décrite précisément pour pouvoir s'en écarter._

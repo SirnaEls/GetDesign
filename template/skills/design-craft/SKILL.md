@@ -49,6 +49,10 @@ La commande crée la version, fait la capture et des images pendant l'animation 
 Avant la dernière passe, fais le test du niveau produit de `niveau-produit.md` (pour une app), le contrôle de `anti-slop.md` et le test du miroir de `finitions.md`.
 Arrête quand ta note est ≥ 8 et qu'il ne reste aucun écart net ; sinon, 4 passes au plus, puis présente en disant honnêtement ce qui manque encore.
 
+**La dernière passe est une passe de soustraction prouvée**, à part des corrections : `getdesign finition start <fichier>`, retire (conteneurs redondants, bordures, ombres, texte superflu, décor), note chaque retrait (`getdesign finition coupe --type … --quoi "…"`), règle alignements optiques et états interactifs, vérifie les 3 cas limites (`data-cas="titre-long|vide|erreur"`), puis `getdesign finition valider`. Refusée sans 3 coupes vérifiées dans le code : alors retire encore, ne plaide pas que c'est déjà fini.
+
+Si un archétype est actif (`getdesign archetype`), compose avec ses primitifs (`design/archetype/primitives.html`) et respecte ses interdits : `getdesign lint` les vérifie. Le moment signature suit sa spec (`getdesign signature`) et porte `data-signature` / `data-signature-trigger`.
+
 Si la clé Gemini est là, tu peux faire juger par un œil extérieur (quelques centimes) :
 ```bash
 getdesign critique <version>            # note banal, premium et « face aux refs », écarts listés

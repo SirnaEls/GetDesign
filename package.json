@@ -1,6 +1,6 @@
 {
   "name": "getdesign",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Design system qui tient dans le repo : concept, recherche autonome scrapée dans une banque partagée (MCP), 3 directions Gemini, itérations v2, v3…",
   "type": "module",
   "bin": { "getdesign": "bin/getdesign.js" },

@@ -14,6 +14,7 @@ Tu fais tout, sans t'arrêter pour demander, sauf si le brief est vide et qu'auc
 
 ## 2. Concept court (10 min)
 Si `concept.md` est vide : `/design-concept`, en version courte. L'idée en une phrase, la version à battre (les **clichés du sujet**, pas les codes produit), le moment signature, 8 qualités. Une seule règle : le concept sera porté au niveau des meilleures apps, il ne remplace pas ce niveau.
+Puis `getdesign concept check` : il compare le concept à ceux déjà produits par getdesign sur d'autres projets et cherche les clichés du sujet (couleurs, motifs, palette des tokens). S'il signale une ressemblance, change l'idée, pas seulement les mots.
 
 ## 3. Recherche (20 à 30 min)
 `/design-research`, dans cet ordre :
@@ -24,9 +25,9 @@ Si `concept.md` est vide : `/design-concept`, en version courte. L'idée en une 
 `getdesign research` doit passer au vert.
 
 ## 4. La direction (5 min)
-Écris la lecture (`/tmp/lecture.json`, voir `/design-craft`) en répondant à deux questions :
+Écris la lecture (`design/work/lecture.json`, voir `/design-craft`) en répondant à deux questions :
 - **Quel est le niveau de la barre ?** Navigation, élément persistant, images, matière, transitions, contenu vivant : ce que la v1 fera AU MOINS aussi bien.
-- **Qu'est-ce qui la rend à nous ?** L'idée du concept traduite en UN système visible partout (exemple vécu : « chaque voix a sa nuit », une teinte par récitateur qui colore l'app, et le lecteur qui fait défiler les versets au lieu d'un compteur).
+- **Qu'est-ce qui la rend à nous ?** L'idée du concept traduite en UN système visible partout. Forme du raisonnement, pas une solution : « l'unité de contenu la plus forte du produit (une personne, un lieu, une œuvre, une séance…) porte une variable visuelle (teinte, matière, rythme, typographie) qui se propage à tout l'écran ; l'écran clé montre ce contenu vivant au lieu d'un compteur ». Trouve TA variable dans le brief et le concept de CE projet : n'en reprends aucune d'un projet précédent (`getdesign concept check` le vérifie).
 Lis `design-savoir-faire/niveau-produit.md`, `anti-slop.md` et le fichier du point fort de la direction.
 
 ## 5. Le prototype complet (le gros du temps)
@@ -36,19 +37,28 @@ Un seul fichier HTML autonome, mobile d'abord (390 px), qui s'ouvre sur un tél�
 - **Les interactions qui font « app »** : appui, transitions continues (l'objet touché devient l'écran suivant), glisser, élément persistant qui se pilote au pouce, retour, toast, haptique légère, `prefers-reduced-motion`.
 - **Les codes de la barre**, rendus dans NOTRE système (couleur, typo, matière, signature).
 - Le moment signature, réellement joué.
-Vérifie toi-même avec Playwright (MCP `playwright`, ou un script) à 390 × 844 : aucune erreur console, chaque écran capturé, chaque bouton fait quelque chose. Regarde les captures, pas le code.
+Écris-le dans `design/work/` (jamais `/tmp` : une autre session doit pouvoir le reprendre), avec ses fichiers voisins (`design/work/data/`…). Puis contrôle-le :
+```bash
+getdesign check design/work/prototype-v1.html --parcours   # charge, joue le parcours, capture chaque état
+getdesign lint design/work/prototype-v1.html               # couleurs, polices, rayons, espacements hors tokens
+```
+Corrige tout ce qui est bloquant ou en erreur (écrans actifs en double, texte sous la barre, cibles < 44 px, débordement, contraste, reduced-motion) AVANT la critique : `getdesign critique` refuse un rendu cassé. Regarde les captures des états (`design/work/check/`), pas le code.
 
 ## 6. Enregistrer, critiquer, finir (15 min)
 ```bash
-getdesign propose "Prototype complet v1 : <produit>" --file /tmp/prototype-v1.html --screen "Prototype" --by claude --reading /tmp/lecture.json
-getdesign critique <version>        # Gemini, quelques centimes, face aux écrans d'apps de la barre
+getdesign propose "Prototype complet v1 : <produit>" --file design/work/prototype-v1.html --screen "Prototype" --covers "<écrans du parcours qu'il contient>" --by claude --reading design/work/lecture.json
+getdesign critique <version> --parcours   # Gemini, quelques centimes : chaque état joué, face aux écrans d'apps de la barre
 ```
-Corrige tout ce que le critique relève et tout ce que le test du niveau produit (`niveau-produit.md`) fait tomber, dans une seule passe : `getdesign iterate <version> "Passe de finition : …" --file /tmp/prototype-v1b.html --by claude`. Une deuxième critique seulement si la note face aux références reste sous 7.
+Corrige tout ce que le critique relève et tout ce que le test du niveau produit (`niveau-produit.md`) fait tomber, dans une seule passe : `getdesign iterate <version> "Passe de finition : …" --file design/work/prototype-v1b.html --by claude`. Une deuxième critique seulement si la note face aux références reste sous 7.
+
+Après chaque étape : `getdesign status --note "<ce qui est fait, ce qui reste>"`, pour qu'une autre session reprenne sans enquête.
 
 ## 7. Livrer
 Donne à l'utilisateur, en quelques lignes : un lien ou un fichier qu'il ouvre sur son téléphone (Artifact si l'environnement le permet, sinon le fichier HTML), 3 ou 4 captures mobiles, l'idée en une phrase, ce qu'on peut tester, les notes du critique et ce qui reste. Puis : « on itère à partir de là » (`/design-iterate`).
 
 ## Garde-fous
+- Les exemples de ce skill et du savoir-faire montrent une forme de raisonnement, jamais une solution à reprendre. Si ta direction ressemble à un exemple, à un projet précédent ou au premier cliché du sujet (pour une app religieuse : or, vert, motifs géométriques), recommence-la.
+- Pas d'étiquettes mono entre crochets (« [ LECTURE ] », « [01] ») : c'est le tic le plus reconnaissable des maquettes générées.
 - Ne demande pas de captures à l'utilisateur : la barre de niveau, c'est ton travail.
 - On s'inspire des principes, des mesures et des techniques ; jamais de copie de code, de visuels, de logos ni de textes d'une app ou d'un site.
 - Les règles du projet (`rules.md`) passent avant ce skill, sauf une règle qui interdirait un code produit de base (verre d'une barre flottante, mini-lecteur, grandes images) : signale-la à l'utilisateur et propose de l'assouplir au lieu de rendre une maquette.

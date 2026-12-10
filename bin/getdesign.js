@@ -20,7 +20,12 @@ import { serveMcp, installMcp } from '../lib/mcp.js';
 import { searchApps, appToBank, appText } from '../lib/stores.js';
 import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
-import { propose, critiqueFile, polish } from '../lib/craft.js';
+import { checkFile, formatCheck, checkCounts } from '../lib/check.js';
+import { lintFile, formatLint } from '../lib/lint.js';
+import { projectStatus, formatStatus, writeNote, ensureWorkDir } from '../lib/status.js';
+import { conceptCheck, formatConceptCheck } from '../lib/convergence.js';
+import { screensOf } from '../lib/research.js';
+import { propose, critiqueFile, polish, checkVersionFile } from '../lib/craft.js';
 import { levelRefs } from '../lib/context.js';
 import { captureVersions, findVersion, viewportFor } from '../lib/compare.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } from '../lib/models.js';
@@ -75,8 +80,32 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Enregistre des rendus écrits par Claude Code comme une version
                                   du Studio (sans appel API), capturés avec leurs animations
       --screen accueil  --by claude  --reading lecture.json  --label "…"
+      --covers "Accueil,Lecteur"  Écrans du parcours que le prototype contient (sinon lus dans le HTML :
+                                  data-screen, id). Les fichiers voisins chargés (data/, images, sons)
+                                  sont copiés avec le rendu ; un fichier de /tmp est gardé dans design/work/.
+  getdesign check [version|fichier.html] [fichier]
+                                  Contrôle automatique dans Chrome : garde-fou (erreurs JS et console,
+                                  ressources en 404, page vide, texte d'erreur) puis comportement d'app :
+                                  un seul écran actif, aucun texte masqué par un flottant, cibles ≥ 44 px,
+                                  pas de débordement horizontal, contraste mesuré sur le rendu,
+                                  prefers-reduced-motion respecté (code 1 s'il reste une erreur)
+      --parcours                  Joue le prototype (onglets, boutons, écrans de parcours.md), capture
+                                  chaque état et le contrôle aussi
+      --desktop                   Contrôle d'un fichier à 1440 × 900 (par défaut : mobile 390 × 844)
+  getdesign lint [version|fichier] [fichier]
+                                  Couleurs, polices, rayons, espacements hors tokens.json (avec le token le
+                                  plus proche), règles CSS en double, tic des étiquettes entre crochets
+  getdesign status [--note "…"]   Où en est le design : dernière étape, fichier en cours, notes du critique,
+                                  contrôle, fichiers de design/work/, ce qui reste. --note : laisse une note
+                                  à la session suivante.
+  getdesign concept check         Le concept ressemble-t-il à un concept déjà produit sur un autre projet ?
+                                  Clichés du sujet dans le concept et la palette (ex : or, vert, motifs
+                                  géométriques pour une app religieuse)
   getdesign critique [version] [fichier]
-                                  Juge un rendu posé à côté des références de niveau (Gemini)
+                                  Juge un rendu posé à côté des références de niveau (Gemini). Refuse un
+                                  rendu qui ne se charge pas proprement (getdesign check d'abord).
+      --parcours                  Joue le parcours et joint chaque état capturé à la critique
+      --force                     Critique même si le garde-fou échoue
       --refs                      Donne seulement les images de référence (pour Claude Code)
   getdesign polish [version] [fichier] --passes 2
                                   Passes de finition : critique avec références → itération,
@@ -179,7 +208,7 @@ Clé API (variable d'environnement ou fichier .env à la racine) :
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
+const BOOL_FLAGS = new Set(['desktop', 'parcours', 'json', 'full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -233,7 +262,8 @@ const FLAGS = {
   apps: ['store', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
   mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
-  propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
+  propose: ['file', 'screen', 'by', 'reading', 'label', 'capture', 'covers'], critique: ['refs', 'force', 'parcours'], polish: ['passes', 'parcours'], capture: ['frames'],
+  check: ['parcours', 'json', 'app', 'desktop'], lint: ['json'], status: ['note', 'json'], concept: ['json'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
@@ -566,8 +596,55 @@ try {
     }
     case 'propose': {
       const dir = designDir();
-      const r = await propose(dir, args._.join(' '), { files: [].concat(args.file || []).filter(f => typeof f === 'string'), screen: str(args.screen), by: str(args.by) || 'claude', reading: str(args.reading), label: str(args.label), capture: args.capture !== false, log: m => console.log(m) });
+      const r = await propose(dir, args._.join(' '), { files: [].concat(args.file || []).filter(f => typeof f === 'string'), screen: str(args.screen), by: str(args.by) || 'claude', reading: str(args.reading), label: str(args.label), covers: str(args.covers), capture: args.capture !== false, log: m => console.log(m) });
       console.log(`\nOuvre le Studio (onglet Versions) : ${r.id}\nFinition : getdesign polish ${r.id} --passes 2 (Gemini) ou skill design-craft (Claude Code)`);
+      break;
+    }
+    case 'check': {
+      const dir = designDir();
+      const [a, b] = args._;
+      const isFile = a && /\.html?$/i.test(a) && existsSync(resolve(a));
+      const r = isFile
+        ? await checkFile(a, { design: dir, walk: !!args.parcours, app: args.app !== false, screens: screensOf(dir), shotsDir: args.parcours ? join(ensureWorkDir(dir), 'check', a.split(/[\/\\]/).pop().replace(/\.html?$/i, '')) : undefined, viewport: args.desktop ? { width: 1440, height: 900 } : readConfig(dir).generation?.viewport?.width ? viewportFor('', readConfig(dir)) : { width: 390, height: 844 }, log: m => console.log(m) })
+        : await checkVersionFile(dir, a || 'latest', b, { walk: !!args.parcours, app: args.app !== false, log: m => console.log(m) });
+      if (args.json) console.log(JSON.stringify({ ok: r.ok, counts: checkCounts(r), problems: r.problems, states: r.states?.map(s => ({ label: s.label, file: s.file })) }, null, 2));
+      else console.log(formatCheck(r, { title: isFile ? `Contrôle de ${a}` : `Contrôle de ${r.file} (${r.id})` }));
+      if (args.parcours && !args.json && r.states?.length > 1) console.log(`Captures des états : ${isFile ? 'design/work/check/' : `design/versions/${r.id}/check-${r.key}/`}`);
+      const n = checkCounts(r);
+      if (n.bloquant || n.erreur) process.exitCode = 1;
+      break;
+    }
+    case 'lint': {
+      const dir = designDir();
+      const [a, b] = args._;
+      let target;
+      if (a && existsSync(resolve(a)) && !/^\d{4}-/.test(a)) target = resolve(a);
+      else {
+        const id = findVersion(dir, a || 'latest');
+        const meta = JSON.parse(readFileSync(join(dir, 'versions', id, 'meta.json'), 'utf8'));
+        const f = b ? (b.endsWith('.html') ? b : `${b}.html`) : (meta.iterations || []).at(-1)?.file || meta.adopted || `${(meta.order || [])[0]}.html`;
+        target = join(dir, 'versions', id, f);
+      }
+      const tokens = JSON.parse(readFileSync(join(dir, 'tokens.json'), 'utf8'));
+      const r = lintFile(target, tokens, { fonts: readConfig(dir).fonts || [] });
+      console.log(args.json ? JSON.stringify(r, null, 2) : formatLint(r, { file: relative(process.cwd(), target) || target }));
+      if (r.issues.length) process.exitCode = 1;
+      break;
+    }
+    case 'status': {
+      const dir = designDir();
+      ensureWorkDir(dir);
+      if (typeof args.note === 'string') { writeNote(dir, args.note); console.log('✓ Note laissée pour la session suivante.\n'); }
+      const st = projectStatus(dir);
+      console.log(args.json ? JSON.stringify(st, null, 2) : formatStatus(st));
+      break;
+    }
+    case 'concept': {
+      const dir = designDir();
+      if ((args._[0] || 'check') !== 'check') throw new Error('Usage : getdesign concept check');
+      const r = conceptCheck(dir, { name: readConfig(dir).name });
+      console.log(args.json ? JSON.stringify(r, null, 2) : formatConceptCheck(r));
+      if (!r.ok) process.exitCode = 1;
       break;
     }
     case 'critique': {
@@ -579,7 +656,7 @@ try {
         break;
       }
       const [ref = 'latest', file] = args._;
-      const r = await critiqueFile(dir, ref, file, { log: m => console.log(m) });
+      const r = await critiqueFile(dir, ref, file, { log: m => console.log(m), force: !!args.force, parcours: !!args.parcours });
       const c = r.critique;
       if ((c.ecart_avec_refs || []).length) console.log(`\nÉcarts avec les références :\n${c.ecart_avec_refs.map(x => `- ${x}`).join('\n')}`);
       if (c.correctif) console.log(`\nÀ corriger : ${c.correctif}`);
@@ -589,7 +666,7 @@ try {
     case 'polish': {
       const dir = designDir();
       const [ref = 'latest', file] = args._;
-      const r = await polish(dir, ref, { file, passes: args.passes, log: m => console.log(m) });
+      const r = await polish(dir, ref, { file, passes: args.passes, parcours: !!args.parcours, log: m => console.log(m) });
       console.log(`\n${r.history.map(h => `passe ${h.pass} · ${h.file} : banal ${h.banal}/10${h.premium !== undefined ? `, premium ${h.premium}/10` : ''}${h.refs !== undefined ? `, face aux refs ${h.refs}/10` : ''}`).join('\n')}`);
       break;
     }

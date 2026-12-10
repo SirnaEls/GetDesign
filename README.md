@@ -93,6 +93,10 @@ Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la m�
 | `getdesign tokens` | Régénère `design/build/` depuis `tokens.json` |
 | `getdesign compare "<demande>"` | 1 direction Gemini alternative à l'atelier du même écran (`--directions 3` pour plus) : lectures divergentes, rendus, captures, juge de divergence, critique. Coût estimé affiché avant (`--directions 3`, `--pro render\|all\|off`, `--yes`, `--label`, `--no-judge`, `--no-images`, `--no-diverge`, `--no-capture`) |
 | `getdesign iterate [version] "<retour>"` | Version suivante (v2, v3…) de la direction choisie ; `--from gemini-2`, `--file v.html --by claude` pour enregistrer une itération écrite par Claude Code |
+| `getdesign check [version\|fichier.html] [--parcours]` | Contrôle automatique dans Chrome. Garde-fou bloquant : erreurs JS et console, ressources du prototype en 404, page vide, texte d'erreur affiché. Puis comportement d'app : un seul écran actif, aucun texte masqué pour de bon par une barre flottante, cibles ≥ 44 px, pas de défilement horizontal, contraste mesuré sur les pixels du rendu, `prefers-reduced-motion` respecté. `--parcours` joue le prototype (onglets, boutons, écrans de `parcours.md`), capture chaque état et le contrôle aussi. Code 1 s'il reste une erreur |
+| `getdesign lint [version\|fichier]` | Couleurs, polices, rayons, espacements hors `tokens.json` (thèmes compris), avec la ligne et le token le plus proche ; règles CSS en double qui se contredisent ; tic des étiquettes entre crochets |
+| `getdesign status [--note "…"]` | Reprendre sans enquête : dernière étape, fichier en cours, notes du critique et du contrôle, fichiers de `design/work/`, écrans couverts, ce qui reste ; `--note` laisse une note à la session suivante |
+| `getdesign concept check` | Le concept ressemble-t-il à un concept déjà produit par getdesign sur un autre projet ? Clichés du sujet dans le concept et dans la palette (ex. or, vert, motifs géométriques pour une app religieuse) |
 | `getdesign scrape <url>… --why "…" --circle hors-categorie` | Scrape une page dans Chrome headless et la range dans la banque (captures, typo, couleurs, mouvement, techniques) ; `--mood`, `--tags`, `--source`, `--use` |
 | `getdesign bank` / `bank sites` / `bank search "<qualités>"` / `bank show <id>` / `bank add <site> --type … --name … --spec … --why … --transpose …` / `bank rate <site> --score 4` / `bank reject <site>` / `bank use <id>…` | Banque de design partagée entre projets |
 | `getdesign mcp install [--mobbin]` / `getdesign mcp` | Ajoute le serveur MCP getdesign, Playwright, Chrome DevTools et Context7 au `.mcp.json` du projet (fait par `init`, jamais d'écrasement) / le lance (Claude Code s'en charge) |
@@ -111,6 +115,14 @@ Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la m�
 | `getdesign doctor [--live]` | Vérifie les clés et les modèles configurés, sans rien générer. `--live` envoie une demande minuscule à chaque modèle pour détecter un quota ou un crédit épuisé |
 | `getdesign refs` / `refs set <id> --kind screen --screen "Lecteur" --product "Pocket Casts" --verdict keep --pattern "…"` / `refs remove <id>` | Liste, qualifie ou retire des références du moodboard sans toucher `refs.json` à la main |
 | `getdesign import <url\|fichier>…` | Ajoute des références au moodboard : image, titre, couleurs (`--capture`, `--no-capture`, `--url`, `--note`, `--tags`, `--force`) |
+
+## Fiabilité : ne jamais critiquer un rendu cassé
+
+- `getdesign critique` (et `polish`, et la critique de `compare`) contrôle d'abord le rendu dans Chrome. S'il ne se charge pas proprement (erreur JavaScript, console, ressource introuvable, page vide, « undefined » ou « Failed to fetch » à l'écran), la critique est refusée avant tout appel à Gemini, avec la raison. `--force` passe outre.
+- `getdesign critique --parcours` joue le prototype et joint chaque état capturé (fiche, tiroir, lecteur…) : Gemini juge le parcours, pas seulement l'ouverture.
+- `getdesign propose` et `iterate --file` copient avec le rendu les fichiers voisins qu'il charge (`data/`, images, sons). Un brouillon écrit dans `/tmp` est gardé dans `design/work/`, le dossier de travail du projet. `--covers "Accueil,Lecteur"` (ou les `data-screen` du HTML) dit quels écrans du parcours un prototype complet contient : ils ne sont plus « à explorer ».
+- Les images d'animation identiques au même octet près ne sont plus gardées.
+- Les skills ne donnent plus d'exemples de solutions tirées d'un projet précédent : des formes de raisonnement seulement, et `getdesign concept check` vérifie qu'un nouveau concept ne recycle pas un ancien.
 
 ## Plusieurs apps, un espace chacune
 

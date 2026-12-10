@@ -10,16 +10,17 @@ Trois propositions moyennes valent moins qu'une seule poussée au bout. Ici, c'e
 ## Avant de commencer
 1. `design/concept.md` rempli (`/design-concept`) et `getdesign research` au vert (`/design-research`). Sans ça, tu rends la version à battre.
 2. Lis tout : `concept.md`, `vision.md`, `rules.md`, `design/taste.md` (goût de CE projet), les fiches de la banque citées dans le moodboard (`bank_get` via le MCP ou `getdesign bank show <id>`), et regarde les captures des références hors catégorie.
-3. `getdesign critique --refs` : la liste des 2 ou 3 images de référence de niveau. Ouvre-les (Read). C'est la barre. Pas un style à copier : un niveau d'exécution (typographie, rythme, matière, détails, mouvement).
+3. `getdesign critique --refs` : la liste des 2 ou 3 images de référence de niveau (d'abord des écrans d'apps publiées, puis un site hors catégorie). Ouvre-les (Read). C'est la barre. Pas un style à copier : un niveau d'exécution (typographie, rythme, matière, détails, mouvement) et, pour une app, un niveau produit (navigation, élément persistant, images, transitions). Si la barre ne contient aucune app publiée, fais d'abord `getdesign apps search` puis `apps add --use` (voir `/design-research`, passe 1 bis).
 
 ## Savoir-faire (chargé à la demande)
-Le skill `design-savoir-faire` contient le métier : typographie, couleur, mise en page, mouvement, images, mobile, finitions, CSS moderne, anti-slop. Ne lis pas tout. Avant la v1 : `anti-slop.md` plus le fichier du point fort de ta lecture (par exemple `typographie.md` pour une direction portée par la typo). À chaque passe : le fichier du domaine où tu as listé le plus d'écarts, ou ceux que le critique nomme dans `domaines_faibles`. Pour une technique pointue (ScrollTrigger, ressorts, shader, audit d'accessibilité), regarde `externes/INDEX.md`.
+Le skill `design-savoir-faire` contient le métier : typographie, couleur, mise en page, mouvement, images, mobile, finitions, CSS moderne, anti-slop. Ne lis pas tout. Avant la v1 : `niveau-produit.md` (pour une app, toujours), `anti-slop.md`, plus le fichier du point fort de ta lecture (par exemple `typographie.md` pour une direction portée par la typo). À chaque passe : le fichier du domaine où tu as listé le plus d'écarts, ou ceux que le critique nomme dans `domaines_faibles`. Pour une technique pointue (ScrollTrigger, ressorts, shader, audit d'accessibilité), regarde `externes/INDEX.md`.
 Choisis les vraies ressources avec le MCP `getdesign` : `fonts_search` (fontes, axes, écritures), `icons_search` (un jeu d'icônes SVG), `color_check` (contrastes, rampe OKLCH, sombre), `images_search` (photos libres si le projet n'en a pas).
 
 ## Écrire la lecture (5 minutes, pas plus)
 Dans `/tmp/lecture.json` : `famille`, `these`, `structure.archetype`, `palette`, `typo`, `matiere`, `mouvement`, `signature`, `moment_signature` (comment l'écran le met en scène), `emprunts` (2 à 4 éléments MESURÉS de la banque : ce que tu leur prends, comment tu le transposes), `loin_de_la_version_a_battre`. Choisis la famille librement ; ne t'enferme pas dans la dernière utilisée sur le projet.
 
 ## v1 : rendu
+**Pour une app, la v1 par défaut est un prototype complet, pas un écran.** Un seul fichier HTML autonome qui contient tous les écrans du parcours principal (accueil, recherche, liste, détail, écran clé), la navigation, l'élément persistant (lecteur, panier…), les feuilles et les transitions entre eux, avec du vrai contenu (toutes les entrées réelles : les 114 sourates, les 8 voix, les vrais produits…). L'utilisateur juge une app en la manipulant, pas sur une capture d'accueil. Un écran seul seulement s'il le demande (« l'écran X »).
 Un seul fichier HTML autonome (`/tmp/<ecran>-v1.html`) :
 - `<link rel="stylesheet" href="/tokens.css">`, variables dans `:root`, vraies images `/design/assets/…`, vraies données du brief (jamais de lorem).
 - Typographie réelle : une vraie paire de polices (Google Fonts ou système assumé), une échelle tranchée, des interlignages et approches réglés au pixel, chiffres tabulaires où il faut.
@@ -43,7 +44,7 @@ La commande crée la version, fait la capture et des images pendant l'animation 
    getdesign iterate <version> "Passe de finition : <les écarts corrigés>" --file /tmp/<ecran>-v2.html --by claude
    ```
    La base est la dernière itération (sinon ta v1) ; `--from v3` pour repartir d'une autre. Chaque itération est capturée avec ses images d'animation.
-Avant la dernière passe, fais le contrôle de `anti-slop.md` et le test du miroir de `finitions.md`.
+Avant la dernière passe, fais le test du niveau produit de `niveau-produit.md` (pour une app), le contrôle de `anti-slop.md` et le test du miroir de `finitions.md`.
 Arrête quand ta note est ≥ 8 et qu'il ne reste aucun écart net ; sinon, 4 passes au plus, puis présente en disant honnêtement ce qui manque encore.
 
 Si la clé Gemini est là, tu peux faire juger par un œil extérieur (quelques centimes) :

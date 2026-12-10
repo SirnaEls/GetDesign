@@ -1,6 +1,6 @@
 ---
 name: design-savoir-faire
-description: Savoir-faire de métier pour rendre une interface au niveau d'un studio : typographie, couleur, mise en page, mouvement, images, mobile, finitions, CSS moderne, anti-slop. Principes et mesures, jamais un style imposé. À charger par fichier, au besoin, pendant design-craft, design-iterate, design-review ou toute UI codée dans l'app.
+description: Savoir-faire de métier pour rendre une interface au niveau d'un studio : typographie, couleur, mise en page, mouvement, images, mobile, finitions, CSS moderne, niveau produit (codes d'une app de 2026), anti-slop. Principes et mesures, jamais un style imposé. À charger par fichier, au besoin, pendant design-craft, design-iterate, design-review ou toute UI codée dans l'app.
 ---
 
 # Savoir-faire design
@@ -18,6 +18,7 @@ Ce pack ne dit pas à quoi l'interface doit ressembler : la lecture, le concept 
 | `mobile.md` | Écran 390 px, gestes, feuilles, navigation, micro-interactions |
 | `finitions.md` | Dernières passes : ce qui sépare « propre » de « premium » |
 | `css-moderne.md` | Techniques CSS récentes qui rendent un effet possible sans bibliothèque |
+| `niveau-produit.md` | Toujours pour une app : les codes d'une app de 2026 (navigation flottante, élément persistant, transitions continues, couleur tirée du contenu, images en grand) et le test du niveau produit. Une interface propre mais « maquette » se corrige ici |
 | `anti-slop.md` | Toujours avant de présenter, et pour toute critique |
 
 Lis-les avec Read depuis ce dossier (`.claude/skills/design-savoir-faire/`). Une passe de craft en charge en général deux ou trois : celui du problème le plus visible, plus `anti-slop.md`.

@@ -17,6 +17,7 @@ import { projectSummary, adoptProposal, adoptDirection, revertDirection } from '
 import { extractComponents } from '../lib/components.js';
 import { scrapeToBank, readBank, bankStats, searchBank, findEntry, addItem, updateSite, removeEntry, useInProject as useBankInProject, itemText, siteText, bankHome, CIRCLES, ITEM_TYPES } from '../lib/bank.js';
 import { serveMcp, installMcp } from '../lib/mcp.js';
+import { searchApps, appToBank, appText } from '../lib/stores.js';
 import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
 import { propose, critiqueFile, polish } from '../lib/craft.js';
@@ -82,6 +83,11 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   jusqu'à ce que le rendu tienne face aux références
   getdesign capture [version] [fichiers…] [--frames]
                                   Refait les captures (avec --frames : images pendant l'animation)
+  getdesign apps search "<terme>" [--store apple|play|all] [--country fr]
+                                  Cherche des apps publiées (App Store sans clé, Google Play) : note,
+                                  avis, captures. La barre de niveau produit d'un projet.
+  getdesign apps add <apple:id|play:id|url>… --why "…" [--use] [--screen "Lecteur"]
+                                  Range ses écrans réels dans la banque (et 3 dans le moodboard)
   getdesign scrape <url>…         Ouvre la page dans Chrome headless, la parcourt et range dans la
                                   banque : captures (héros, sections, mobile), typo rendue, échelle,
                                   couleurs, rayons, espacements, transitions, animations, techniques
@@ -224,6 +230,7 @@ const FLAGS = {
   refs: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   ref: ['keep', 'avoid', 'note', 'tags', 'title', 'url', 'kind', 'screen', 'product', 'verdict', 'pattern', 'circle'],
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
+  apps: ['store', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
   mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
   propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
@@ -436,6 +443,30 @@ try {
         } catch (e) { failed++; console.error(`✖ ${url}\n    ${e.message}`); }
       }
       if (failed) process.exitCode = 1;
+      break;
+    }
+    case 'apps':
+    case 'app': {
+      const [action, ...more] = args._;
+      if (action === 'search' || action === 'find') {
+        if (!more.length) throw new Error('Usage : getdesign apps search "<terme>" [--store apple|play|all] [--country fr] [--limit 8]');
+        const r = await searchApps(more.join(' '), { store: str(args.store) || 'apple', country: str(args.country) || 'fr', limit: Number(args.limit) || 8 });
+        if (!r.length) console.log('Aucune app trouvée.');
+        for (const a of r) console.log(appText(a) + '\n');
+        if (r.length) console.log('Garde les meilleures (note, avis, et surtout la qualité des écrans) : getdesign apps add apple:<id> --why "ce qu\'elle fait mieux que les autres" --use');
+      } else if (action === 'add') {
+        if (!more.length) throw new Error('Usage : getdesign apps add <apple:id|play:id|url>… --why "…" [--circle produit] [--use] [--screen "Lecteur"]');
+        let failed = 0;
+        for (const ref of more) {
+          try {
+            const site = await appToBank(ref, { why: str(args.why) || '', circle: str(args.circle) || 'produit', tags: str(args.tags), mood: str(args.mood), max: Number(args.max) || 8, country: str(args.country) || 'fr', log: m => console.log(m) });
+            console.log(`✓ ${siteText(site)}`);
+            if (args.use) { const dir = designDir(); const added = []; for (const s of site.shots.slice(0, 3)) added.push(...useBankInProject(dir, [site.id], { screen: str(args.screen), shot: s.file }));
+              if (added.length) console.log(`  → ${added.length} écran(s) copié(s) dans le moodboard : ${added.map(x => x.id).join(', ')}`); }
+          } catch (e) { failed++; console.error(`✖ ${ref}\n    ${e.message}`); }
+        }
+        if (failed) process.exitCode = 1;
+      } else throw new Error('Usage : getdesign apps search "<terme>" | getdesign apps add <apple:id|play:id|url> --why "…" [--use]');
       break;
     }
     case 'bank': {

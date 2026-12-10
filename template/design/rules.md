@@ -24,7 +24,7 @@ _Ajoutées au fil des itérations (ex : "jamais plus d'un bouton primaire par é
 - Chaque écran a ses états : vide, chargement, erreur, rempli, beaucoup de données.
 
 ## Anti-slop : interdit sauf demande explicite
-- Dégradés violet/bleu génériques, blobs flous en fond, glassmorphism décoratif.
+- Dégradés violet/bleu génériques, blobs flous en fond, verre dépoli posé sur du contenu qui ne flotte pas. (Le verre d'une barre de navigation, d'un mini-lecteur ou d'une feuille flottante est un code produit, pas du slop : voir `niveau-produit.md`.)
 - Emojis comme icônes, icônes dans des carrés arrondis colorés au-dessus de chaque carte.
 - Grilles de 3 cartes identiques "Feature / Feature / Feature" par réflexe.
 - Tout centré, tout en `rounded-2xl`, ombres partout, bordures + ombres + fond sur le même élément.

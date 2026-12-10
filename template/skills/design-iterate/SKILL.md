@@ -15,7 +15,7 @@ Après `/design-compare`, on n'explore plus : on affine une direction. Chaque re
 Deux façons ; par défaut, quand l'utilisateur te parle ici, fais-la toi-même (plus rapide, aucun coût d'API) :
 1. **Toi (Claude Code)** : copie la base, applique le retour, puis enregistre :
    ```bash
-   getdesign iterate <version> "<le retour de l'utilisateur, tel quel>" --file /tmp/vN.html --by claude
+   getdesign iterate <version> "<le retour de l'utilisateur, tel quel>" --file design/work/vN.html --by claude
    ```
    La commande range le fichier en `vN.html`, met à jour l'historique et fait la capture.
 2. **Gemini** : `getdesign iterate "<retour>"` (ou le bouton « Itérer » du Studio). Il reçoit le contexte, la lecture, la version actuelle (code et capture) et tous les retours précédents.

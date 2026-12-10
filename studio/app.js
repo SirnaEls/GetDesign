@@ -208,7 +208,7 @@ function decision(d, cur, keys, fbOf) {
   </div>`;
 }
 
-const STATUS = { 'choisi': ['ok', 'Choisi'], 'en cours': ['wip', 'En cours'], 'à explorer': ['todo', 'À explorer'] };
+const STATUS = { 'choisi': ['ok', 'Choisi'], 'en cours': ['wip', 'En cours'], 'couvert': ['wip', 'Dans le prototype'], 'à explorer': ['todo', 'À explorer'] };
 
 /* ---------- Avancement du projet ---------- */
 /** État de chaque étape du parcours (done / wip / todo), calculé depuis ce que contient design/. */

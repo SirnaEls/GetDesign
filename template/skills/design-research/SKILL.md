@@ -26,7 +26,7 @@ Pour chaque écran du parcours, note la question de design qu'il pose et le cerc
 ## Passe 1 bis : la barre de niveau produit (apps publiées, sans clé)
 Avant les sites : 4 à 8 apps publiées dont les écrans fixent le niveau. Deux familles :
 - **Les meilleures de la catégorie** (2 ou 3) : pas pour les copier, pour savoir ce que l'utilisateur a déjà dans sa poche et qu'il faut dépasser.
-- **Les meilleures des usages voisins** (3 à 5) : celles qui font le même GESTE d'interface au plus haut niveau. Pour une app d'écoute du Coran : Apple Music, Spotify, Endel, Calm, Pocket Casts, Audible. Pour un suivi de dépenses : Copilot Money, Revolut, Things. Pour un carnet de recettes : Mela, Crouton, Paprika.
+- **Les meilleures des usages voisins** (3 à 5) : celles qui font le même GESTE d'interface au plus haut niveau. Méthode : nomme le geste principal (écouter longtemps, saisir vite, parcourir un catalogue, suivre une progression…), puis cherche les apps qui excellent sur CE geste, quelle que soit leur catégorie. Trouve-les à partir du brief de ce projet, pas d'une liste toute faite : une même liste d'apps pour tous les projets d'un domaine les ferait converger.
 ```
 apps_search { query: "music player", store: "apple" }      # ou : getdesign apps search "music player"
 apps_add { app: "apple:1108187390", why: "mini-lecteur en verre au-dessus d'une barre flottante, couleur tirée de la pochette", use: true, screen: "Lecteur" }

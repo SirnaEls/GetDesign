@@ -20,7 +20,15 @@ import { serveMcp, installMcp } from '../lib/mcp.js';
 import { searchApps, appToBank, appText } from '../lib/stores.js';
 import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
-import { propose, critiqueFile, polish } from '../lib/craft.js';
+import { checkFile, formatCheck, checkCounts } from '../lib/check.js';
+import { listArchetypes, findArchetype, activeArchetype, useArchetype, clearArchetype, archetypePack, PACK_BUDGET } from '../lib/archetype.js';
+import { checkSignatures, addSignature, removeSignature, formatSignatures, SIGNATURE_FIELDS } from '../lib/signature.js';
+import { startFinition, addCoupe, validateFinition, readJournal, formatFinition, finitionMetrics, COUPE_TYPES, MIN_COUPES } from '../lib/finition.js';
+import { lintFile, formatLint } from '../lib/lint.js';
+import { projectStatus, formatStatus, writeNote, ensureWorkDir } from '../lib/status.js';
+import { conceptCheck, formatConceptCheck } from '../lib/convergence.js';
+import { screensOf } from '../lib/research.js';
+import { propose, critiqueFile, polish, checkVersionFile } from '../lib/craft.js';
 import { levelRefs } from '../lib/context.js';
 import { captureVersions, findVersion, viewportFor } from '../lib/compare.js';
 import { checkProvider, DEFAULT_MODELS, PROVIDERS, activeProviders, modelFor } from '../lib/models.js';
@@ -75,8 +83,57 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Enregistre des rendus écrits par Claude Code comme une version
                                   du Studio (sans appel API), capturés avec leurs animations
       --screen accueil  --by claude  --reading lecture.json  --label "…"
+      --covers "Accueil,Lecteur"  Écrans du parcours que le prototype contient (sinon lus dans le HTML :
+                                  data-screen, id). Les fichiers voisins chargés (data/, images, sons)
+                                  sont copiés avec le rendu ; un fichier de /tmp est gardé dans design/work/.
+  getdesign check [version|fichier.html] [fichier]
+                                  Contrôle automatique dans Chrome : garde-fou (erreurs JS et console,
+                                  ressources en 404, page vide, texte d'erreur) puis comportement d'app :
+                                  un seul écran actif, aucun texte masqué par un flottant, cibles ≥ 44 px,
+                                  pas de débordement horizontal, contraste mesuré sur le rendu,
+                                  prefers-reduced-motion respecté (code 1 s'il reste une erreur)
+      --parcours                  Joue le prototype (onglets, boutons, écrans de parcours.md), capture
+                                  chaque état et le contrôle aussi
+      --desktop                   Contrôle d'un fichier à 1440 × 900 (par défaut : mobile 390 × 844)
+  getdesign archetype              Archétypes (direction artistique interchangeable) et celui du projet.
+                                  Le noyau (méthode) est le même pour tous ; aucun archétype par défaut.
+  getdesign archetype use <id> [--no-tokens | --tokens force]
+                                  Active un archétype : copie SON pack seul dans design/archetype/ (tokens
+                                  visuels, image, motion, interdits, primitifs codés) et reporte ses tokens
+                                  de structure (rayons, ombres, courbes, durées) ; couleurs et polices intactes
+  getdesign archetype off [--no-restore]   Retire l'archétype (remet les tokens d'avant)
+  getdesign pack [--json]         Ce que Claude Code et Gemini reçoivent : noyau + pack actif + signatures,
+                                  avec sa taille (budget ${PACK_BUDGET} octets)
+  getdesign signature [check]     Moments signature (design/signatures.json) : 1 au plus par flux clé
+  getdesign signature add --flux "Reprendre l'écoute" --declencheur "…" --mecanique "…"
+                       --physique "ressort raideur 260 amortissement 26, 600 ms" --reduced "fondu 150 ms"
+                                  Refusé si un champ manque, si la physique est un adjectif ou ease/linear,
+                                  ou si le flux a déjà son moment. Dans le HTML : data-signature="<id>" sur
+                                  l'élément animé, data-signature-trigger="<id>" sur le déclencheur
+                                  (getdesign check le joue en prefers-reduced-motion : rien ne doit bouger)
+  getdesign signature remove <id>
+  getdesign finition start <fichier>   Ouvre la passe de finition (garde la version « avant »)
+  getdesign finition coupe [fichier] --type conteneur|bordure|ombre|texte|decor|animation|autre --quoi "…" [--pourquoi "…"]
+                                  Note un retrait dans le journal de coupes
+  getdesign finition valider [fichier] [--no-check]
+                                  Refusée sans ${MIN_COUPES} coupes vérifiées dans le code, sans les 3 cas limites
+                                  (data-cas="titre-long|vide|erreur"), avec un interdit de l'archétype, ou si
+                                  check relève débordement, état muet, signature qui bouge en reduced-motion
+  getdesign finition [fichier]    Journal et mesures de la passe en cours
+  getdesign lint [version|fichier] [fichier]
+                                  Couleurs, polices, rayons, espacements hors tokens.json (avec le token le
+                                  plus proche), règles CSS en double, tic des étiquettes entre crochets
+  getdesign status [--note "…"]   Où en est le design : dernière étape, fichier en cours, notes du critique,
+                                  contrôle, fichiers de design/work/, ce qui reste. --note : laisse une note
+                                  à la session suivante.
+  getdesign concept check         Le concept ressemble-t-il à un concept déjà produit sur un autre projet ?
+                                  Clichés du sujet dans le concept et la palette (ex : or, vert, motifs
+                                  géométriques pour une app religieuse)
   getdesign critique [version] [fichier]
-                                  Juge un rendu posé à côté des références de niveau (Gemini)
+                                  Juge un rendu posé à côté des références de niveau (Gemini). Refuse un
+                                  rendu qui ne se charge pas proprement (getdesign check d'abord).
+      --parcours                  Joue le parcours et joint chaque état capturé à la critique
+      --force                     Critique même si le garde-fou échoue
       --refs                      Donne seulement les images de référence (pour Claude Code)
   getdesign polish [version] [fichier] --passes 2
                                   Passes de finition : critique avec références → itération,
@@ -179,7 +236,7 @@ Clé API (variable d'environnement ou fichier .env à la racine) :
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
+const BOOL_FLAGS = new Set(['desktop', 'parcours', 'json', 'full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -233,7 +290,11 @@ const FLAGS = {
   apps: ['store', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
   mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
-  propose: ['file', 'screen', 'by', 'reading', 'label', 'capture'], critique: ['refs'], polish: ['passes'], capture: ['frames'],
+  propose: ['file', 'screen', 'by', 'reading', 'label', 'capture', 'covers'], critique: ['refs', 'force', 'parcours'], polish: ['passes', 'parcours'], capture: ['frames'],
+  check: ['parcours', 'json', 'app', 'desktop'], lint: ['json', 'archetype'], status: ['note', 'json'], concept: ['json'],
+  archetype: ['tokens', 'restore'], archetypes: ['tokens', 'restore'], pack: ['json'],
+  signature: ['id', 'flux', 'declencheur', 'mecanique', 'physique', 'reduced', 'reduced-motion'], signatures: [],
+  finition: ['type', 'quoi', 'pourquoi', 'check'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
@@ -566,8 +627,132 @@ try {
     }
     case 'propose': {
       const dir = designDir();
-      const r = await propose(dir, args._.join(' '), { files: [].concat(args.file || []).filter(f => typeof f === 'string'), screen: str(args.screen), by: str(args.by) || 'claude', reading: str(args.reading), label: str(args.label), capture: args.capture !== false, log: m => console.log(m) });
+      const r = await propose(dir, args._.join(' '), { files: [].concat(args.file || []).filter(f => typeof f === 'string'), screen: str(args.screen), by: str(args.by) || 'claude', reading: str(args.reading), label: str(args.label), covers: str(args.covers), capture: args.capture !== false, log: m => console.log(m) });
       console.log(`\nOuvre le Studio (onglet Versions) : ${r.id}\nFinition : getdesign polish ${r.id} --passes 2 (Gemini) ou skill design-craft (Claude Code)`);
+      break;
+    }
+    case 'check': {
+      const dir = designDir();
+      const [a, b] = args._;
+      const isFile = a && /\.html?$/i.test(a) && existsSync(resolve(a));
+      const r = isFile
+        ? await checkFile(a, { design: dir, walk: !!args.parcours, app: args.app !== false, screens: screensOf(dir), shotsDir: args.parcours ? join(ensureWorkDir(dir), 'check', a.split(/[\/\\]/).pop().replace(/\.html?$/i, '')) : undefined, viewport: args.desktop ? { width: 1440, height: 900 } : readConfig(dir).generation?.viewport?.width ? viewportFor('', readConfig(dir)) : { width: 390, height: 844 }, log: m => console.log(m) })
+        : await checkVersionFile(dir, a || 'latest', b, { walk: !!args.parcours, app: args.app !== false, log: m => console.log(m) });
+      if (args.json) console.log(JSON.stringify({ ok: r.ok, counts: checkCounts(r), problems: r.problems, states: r.states?.map(s => ({ label: s.label, file: s.file })) }, null, 2));
+      else console.log(formatCheck(r, { title: isFile ? `Contrôle de ${a}` : `Contrôle de ${r.file} (${r.id})` }));
+      if (args.parcours && !args.json && r.states?.length > 1) console.log(`Captures des états : ${isFile ? 'design/work/check/' : `design/versions/${r.id}/check-${r.key}/`}`);
+      const n = checkCounts(r);
+      if (n.bloquant || n.erreur) process.exitCode = 1;
+      break;
+    }
+    case 'archetype':
+    case 'archetypes': {
+      const dir = designDir();
+      const [sub, id] = args._;
+      if (sub === 'use') {
+        if (!id) throw new Error('getdesign archetype use <id>');
+        const r = useArchetype(dir, id, { tokens: args.tokens !== false, force: args.tokens === 'force' });
+        await buildTokens(dir);
+        const pk = archetypePack(dir);
+        console.log(`✓ Archétype actif : ${r.archetype.name} (${r.archetype.id})\n  Pack copié dans design/archetype/ (seul celui-ci est servi : ${pk.bytes} octets sur ${pk.budget})`);
+        if (r.tokensKept.length) console.log(`  Tokens du projet gardés (sa direction prime ; --tokens force pour prendre ceux de l'archétype) :\n${r.tokensKept.map(t => `    - ${t}`).join('\n')}`);
+        if (r.tokensChanged.length) console.log(`  Tokens de structure reportés : ${r.tokensChanged.join(', ')} (couleurs, polices et tailles intactes ; « getdesign archetype off » les remet)`);
+        console.log(`  Interdits vérifiés par getdesign lint : ${(r.archetype.interdits || []).filter(x => x.regle && x.regle.type !== 'controle').map(x => x.id).join(', ')}`);
+      } else if (sub === 'off' || sub === 'none') {
+        const r = clearArchetype(dir, { restore: args.restore !== false });
+        await buildTokens(dir);
+        console.log(`✓ Aucun archétype actif${r.restored ? ' ; tokens d\'avant remis' : ''}.`);
+      } else if (sub === 'show' || sub === 'pack') {
+        const a = id ? findArchetype(id) : activeArchetype(dir);
+        if (!a) throw new Error(id ? `Archétype inconnu : ${id}` : 'Aucun archétype actif.');
+        console.log(readFileSync(join(a.dir, 'pack.md'), 'utf8'));
+      } else {
+        const act = activeArchetype(dir);
+        console.log(`Archétype du projet : ${act ? `${act.name} (${act.id})` : 'aucun (getdesign n\'impose pas d\'esthétique)'}\n`);
+        for (const a of listArchetypes()) console.log(`${act?.id === a.id ? '●' : '○'} ${a.id.padEnd(16)} ${a.name} — ${a.resume}\n${' '.repeat(19)}pour : ${a.pour || '—'}`);
+        console.log('\ngetdesign archetype use <id>   ·   getdesign archetype show <id>   ·   getdesign pack');
+      }
+      break;
+    }
+    case 'pack': {
+      const dir = designDir();
+      const pk = archetypePack(dir);
+      if (args.json) console.log(JSON.stringify({ archetype: pk.archetype?.id || null, bytes: pk.bytes, budget: pk.budget, text: pk.text }, null, 2));
+      else { console.log(pk.text); console.log(`\n— ${pk.bytes} octets (budget ${pk.budget})${pk.bytes > pk.budget ? ' ⚠ au-dessus du budget : allège les primitifs ou les signatures' : ''}`); }
+      if (pk.bytes > pk.budget) process.exitCode = 1;
+      break;
+    }
+    case 'signature':
+    case 'signatures': {
+      const dir = designDir();
+      const [sub, id] = args._;
+      if (sub === 'add') {
+        const sig = addSignature(dir, { id: str(args.id), flux: str(args.flux), declencheur: str(args.declencheur), mecanique: str(args.mecanique), physique: str(args.physique), reduced_motion: str(args.reduced) || str(args['reduced-motion']) });
+        console.log(`✓ Moment signature « ${sig.id} » (flux ${sig.flux}).\nDans le rendu : data-signature="${sig.id}" sur l'élément animé, data-signature-trigger="${sig.id}" sur son déclencheur.`);
+      } else if (sub === 'remove') {
+        console.log(removeSignature(dir, id) ? `✓ Retiré : ${id}` : `Aucune signature « ${id} ».`);
+      } else {
+        const r = checkSignatures(dir);
+        console.log(formatSignatures(r));
+        if (!r.ok) process.exitCode = 1;
+      }
+      break;
+    }
+    case 'finition': {
+      const dir = designDir();
+      const [sub, f] = args._;
+      const fileArg = sub && !['start', 'coupe', 'valider', 'show'].includes(sub) ? sub : f;
+      if (sub === 'start') {
+        if (!f) throw new Error('getdesign finition start <fichier.html>');
+        const j = startFinition(dir, f);
+        console.log(`✓ Passe de finition ouverte sur ${relative(process.cwd(), j.file) || j.file} (copie « avant » dans design/work/finition/${j.key}/).\nMesures de départ : ${Object.entries(j.metrics).map(([k, v]) => `${k} ${v}`).join(' · ')}\n\nRetire ce qui ne justifie pas sa présence, puis pour chaque retrait :\n  getdesign finition coupe --type ${Object.keys(COUPE_TYPES).join('|')} --quoi "…" --pourquoi "…"\nEnfin : getdesign finition valider (${MIN_COUPES} coupes vérifiées au moins + data-cas="titre-long", "vide", "erreur").`);
+      } else if (sub === 'coupe') {
+        const j = addCoupe(dir, f, { type: str(args.type), quoi: str(args.quoi), pourquoi: str(args.pourquoi) || '' });
+        console.log(`✓ Coupe notée (${j.coupes.length}) : [${args.type}] ${args.quoi}`);
+      } else if (sub === 'valider') {
+        const useCheck = args.check !== false;
+        const r = await validateFinition(dir, f, { check: useCheck ? async file => { try { return await checkFile(file, { design: dir, app: true, screens: screensOf(dir) }); } catch (e) { console.log(`· Contrôle navigateur impossible : ${e.message}`); return null; } } : null });
+        console.log(formatFinition(r, readJournal(dir, f)));
+        if (!r.ok) process.exitCode = 1;
+      } else {
+        const j = readJournal(dir, fileArg);
+        if (!j) { console.log('Aucune passe de finition ouverte. getdesign finition start <fichier.html>'); break; }
+        const m = finitionMetrics(readFileSync(j.file, 'utf8'));
+        console.log(`Passe de finition : ${relative(process.cwd(), j.file)}\nOuverte le ${j.startedAt}${j.valide ? ` · validée le ${j.valide.at}` : ' · pas encore validée'}\nMesures actuelles : ${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}\n${j.coupes.length} coupe(s) :\n${j.coupes.map(c => `  [${c.type}] ${c.quoi}`).join('\n')}`);
+      }
+      break;
+    }
+    case 'lint': {
+      const dir = designDir();
+      const [a, b] = args._;
+      let target;
+      if (a && existsSync(resolve(a)) && !/^\d{4}-/.test(a)) target = resolve(a);
+      else {
+        const id = findVersion(dir, a || 'latest');
+        const meta = JSON.parse(readFileSync(join(dir, 'versions', id, 'meta.json'), 'utf8'));
+        const f = b ? (b.endsWith('.html') ? b : `${b}.html`) : (meta.iterations || []).at(-1)?.file || meta.adopted || `${(meta.order || [])[0]}.html`;
+        target = join(dir, 'versions', id, f);
+      }
+      const tokens = JSON.parse(readFileSync(join(dir, 'tokens.json'), 'utf8'));
+      const r = lintFile(target, tokens, { fonts: readConfig(dir).fonts || [], archetype: args.archetype === false ? null : activeArchetype(dir) });
+      console.log(args.json ? JSON.stringify(r, null, 2) : formatLint(r, { file: relative(process.cwd(), target) || target }));
+      if (r.issues.length) process.exitCode = 1;
+      break;
+    }
+    case 'status': {
+      const dir = designDir();
+      ensureWorkDir(dir);
+      if (typeof args.note === 'string') { writeNote(dir, args.note); console.log('✓ Note laissée pour la session suivante.\n'); }
+      const st = projectStatus(dir);
+      console.log(args.json ? JSON.stringify(st, null, 2) : formatStatus(st));
+      break;
+    }
+    case 'concept': {
+      const dir = designDir();
+      if ((args._[0] || 'check') !== 'check') throw new Error('Usage : getdesign concept check');
+      const r = conceptCheck(dir, { name: readConfig(dir).name });
+      console.log(args.json ? JSON.stringify(r, null, 2) : formatConceptCheck(r));
+      if (!r.ok) process.exitCode = 1;
       break;
     }
     case 'critique': {
@@ -579,7 +764,7 @@ try {
         break;
       }
       const [ref = 'latest', file] = args._;
-      const r = await critiqueFile(dir, ref, file, { log: m => console.log(m) });
+      const r = await critiqueFile(dir, ref, file, { log: m => console.log(m), force: !!args.force, parcours: !!args.parcours });
       const c = r.critique;
       if ((c.ecart_avec_refs || []).length) console.log(`\nÉcarts avec les références :\n${c.ecart_avec_refs.map(x => `- ${x}`).join('\n')}`);
       if (c.correctif) console.log(`\nÀ corriger : ${c.correctif}`);
@@ -589,7 +774,7 @@ try {
     case 'polish': {
       const dir = designDir();
       const [ref = 'latest', file] = args._;
-      const r = await polish(dir, ref, { file, passes: args.passes, log: m => console.log(m) });
+      const r = await polish(dir, ref, { file, passes: args.passes, parcours: !!args.parcours, log: m => console.log(m) });
       console.log(`\n${r.history.map(h => `passe ${h.pass} · ${h.file} : banal ${h.banal}/10${h.premium !== undefined ? `, premium ${h.premium}/10` : ''}${h.refs !== undefined ? `, face aux refs ${h.refs}/10` : ''}`).join('\n')}`);
       break;
     }

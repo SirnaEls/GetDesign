@@ -23,6 +23,8 @@ Le slop, ce n'est pas un style : c'est un choix par défaut qui apparaît quel q
 - Un seul mot du titre en italique, en gras ou en couleur.
 - Métadonnées jointes par des points médians (« A · B · C ») partout ; libellés « MOT — fragment » avec tiret long.
 - Une mono pour tous les petits libellés de données, par habitude.
+- Des étiquettes mono entre crochets (« [ LECTURE ] », « [01] », « [ NOUVEAU ] ») : le tic le plus reconnaissable des maquettes générées. `getdesign lint` le signale.
+- Les clichés du sujet : la première image qui vient pour le domaine (religion : or, vert, motifs géométriques, croissants ; méditation : dégradés pastel, lotus ; finance : bleu marine, néon ; nature : vert feuille). `getdesign concept check` les cherche dans le concept et la palette.
 - « → » ajouté au texte de chaque lien ou bouton.
 
 ## Tics de mouvement et de matière

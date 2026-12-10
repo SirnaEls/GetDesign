@@ -1,0 +1,45 @@
+<!-- Primitifs « Immersif média » : l'os et le style, sans logique métier. Tokens : design/build/tokens.css -->
+<style>
+.im{font:var(--text-sm)/1.4 var(--font-body);color:var(--color-fg);background:var(--color-bg)}
+.im-hero{position:relative;aspect-ratio:4/5;overflow:hidden;border-radius:0 0 var(--radius-xl) var(--radius-xl);view-transition-name:media}
+.im-hero img{width:100%;height:100%;object-fit:cover}
+.im-hero::after{content:"";position:absolute;inset:auto 0 0;height:45%;background:linear-gradient(to top,rgb(0 0 0 / .6),rgb(0 0 0 / 0))}
+.im-hero h1{position:absolute;z-index:1;left:var(--spacing-6);right:var(--spacing-6);bottom:var(--spacing-6);margin:0;font:600 var(--text-4xl)/1.02 var(--font-display);letter-spacing:-.02em;color:rgb(255 255 255 / .96);text-wrap:balance}
+.im-amb{background:radial-gradient(120% 60% at 50% 0,var(--media-ambient,var(--color-surface)),var(--color-bg) 70%)}
+.im-glass{position:fixed;left:var(--spacing-4);right:var(--spacing-4);bottom:var(--spacing-4);display:flex;align-items:center;gap:var(--spacing-3);padding:var(--spacing-2);border-radius:var(--radius-full);background:rgb(0 0 0 / .35);backdrop-filter:blur(24px) saturate(1.4);box-shadow:inset 0 0 0 1px rgb(255 255 255 / .1)}
+.im-btn{min-width:44px;height:44px;border:0;border-radius:var(--radius-full);background:var(--color-fg);color:var(--color-bg);font:inherit;font-weight:600;padding:0 var(--spacing-4);transition:transform var(--duration-fast) var(--ease-out)}
+.im-btn:active{transform:scale(.97)}
+.im-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
+.im-list{list-style:none;margin:0;padding:var(--spacing-4)}
+.im-row{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--spacing-3);align-items:center;padding:var(--spacing-2) 0}
+.im-row img{width:56px;height:56px;border-radius:var(--radius-md);object-fit:cover}
+.im-row b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-row small{color:var(--color-muted)}
+.im-search{display:block;margin:var(--spacing-4);height:44px;padding:0 var(--spacing-4);border-radius:var(--radius-full);border:0;background:var(--color-surface);color:inherit;font:inherit}
+.im-state{padding:var(--spacing-12) var(--spacing-6);display:grid;gap:var(--spacing-3);justify-items:center;text-align:center}
+.im-state p{margin:0;color:var(--color-muted);max-width:32ch}
+::view-transition-group(media){animation-duration:var(--duration-spring);animation-timing-function:var(--ease-spring)}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+  .im *{transition-property:opacity!important;transition-duration:150ms!important}
+  .im-btn:active{transform:none}
+}
+</style>
+<div class="im im-amb">
+  <figure class="im-hero" data-signature="ouvrir-media"><img src="/design/assets/exemple.jpg" alt="" data-ambient><h1 data-cas="titre-long">Concerto pour violon n° 1 en sol mineur, op. 26 — II. Adagio (enregistrement de 1962)</h1></figure>
+  <input class="im-search" type="search" placeholder="Titre, artiste, album" aria-label="Rechercher">
+  <ul class="im-list"><li class="im-row" data-signature-trigger="ouvrir-media"><img src="/design/assets/exemple.jpg" alt=""><span><b>Max Bruch · Kyung-Wha Chung</b><small>London Symphony Orchestra · 24 min</small></span></li></ul>
+  <div class="im-state" data-cas="vide"><strong>Rien en cours d'écoute</strong><p>Les morceaux commencés apparaissent ici, à la seconde près.</p><button class="im-btn">Parcourir</button></div>
+  <div class="im-state" data-cas="erreur" role="alert"><strong>Lecture impossible hors ligne</strong><p>Ce morceau n'est pas téléchargé. Reconnecte-toi ou choisis un titre téléchargé.</p><button class="im-btn">Réessayer</button></div>
+  <nav class="im-glass" aria-label="Lecture"><button class="im-btn" aria-label="Lecture">▶</button><span>Adagio · 4:12</span></nav>
+</div>
+<script>
+// Ambiance extraite du média affiché (moyenne d'une vignette 8×8), jamais une teinte posée d'avance.
+for (const img of document.querySelectorAll('img[data-ambient]')) img.addEventListener('load', () => {
+  const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d'); c.drawImage(img, 0, 0, 8, 8);
+  let r = 0, g = 0, b = 0; const d = c.getImageData(0, 0, 8, 8).data; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  img.closest('.im').style.setProperty('--media-ambient', `rgb(${r / 64 | 0} ${g / 64 | 0} ${b / 64 | 0} / .55)`);
+});
+// Moment signature : transition partagée (View Transitions), fondu si reduced-motion (règles CSS ci-dessus).
+for (const t of document.querySelectorAll('[data-signature-trigger]')) t.addEventListener('click', () => document.startViewTransition ? document.startViewTransition(() => document.body.classList.toggle('plein')) : document.body.classList.toggle('plein'));
+</script>

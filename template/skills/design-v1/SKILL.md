@@ -16,6 +16,12 @@ Tu fais tout, sans t'arrêter pour demander, sauf si le brief est vide et qu'auc
 Si `concept.md` est vide : `/design-concept`, en version courte. L'idée en une phrase, la version à battre (les **clichés du sujet**, pas les codes produit), le moment signature, 8 qualités. Une seule règle : le concept sera porté au niveau des meilleures apps, il ne remplace pas ce niveau.
 Puis `getdesign concept check` : il compare le concept à ceux déjà produits par getdesign sur d'autres projets et cherche les clichés du sujet (couleurs, motifs, palette des tokens). S'il signale une ressemblance, change l'idée, pas seulement les mots.
 
+## 2 bis. Archétype et moment signature (5 min)
+- `getdesign archetype` : si le produit relève nettement d'un archétype (outil quotidien dense → `atelier-dense` ; média, image, mouvement → `immersif-media`), active-le : `getdesign archetype use <id>`. Sinon, n'en mets aucun : getdesign n'impose pas d'esthétique. Le pack actif (tokens visuels, motion, interdits, primitifs codés) arrive par `design_context` ou `getdesign pack` ; compose avec ses primitifs au lieu de réinventer boutons, listes et états.
+- Le moment signature du concept devient une spec, au plus 1 par flux clé de `parcours.md` :
+  `getdesign signature add --flux "<parcours>" --declencheur "…" --mecanique "<quoi bouge, de où à où>" --physique "<ressort ou cubic-bezier + ms>" --reduced "<fallback>"`.
+  Refusé si la physique est un adjectif ou `ease`. Rien d'autre ne bouge de façon démonstrative.
+
 ## 3. Recherche (20 à 30 min)
 `/design-research`, dans cet ordre :
 1. **Barre de niveau produit** (passe 1 bis) : `apps_search` sur 3 ou 4 requêtes (la catégorie, puis les usages voisins qui font le même geste au plus haut niveau), `apps_add … use: true` pour 4 à 8 apps choisies sur leurs écrans. Regarde-les vraiment. Extrais 1 à 3 éléments par app (`bank_add_item`).
@@ -36,7 +42,8 @@ Un seul fichier HTML autonome, mobile d'abord (390 px), qui s'ouvre sur un tél�
 - **Tout le contenu réel** : la liste complète (pas 6 lignes d'exemple), les vraies images en base64 ou servies par `/design/assets/`, des textes vrais. Une recherche qui marche sur ce contenu.
 - **Les interactions qui font « app »** : appui, transitions continues (l'objet touché devient l'écran suivant), glisser, élément persistant qui se pilote au pouce, retour, toast, haptique légère, `prefers-reduced-motion`.
 - **Les codes de la barre**, rendus dans NOTRE système (couleur, typo, matière, signature).
-- Le moment signature, réellement joué.
+- Le moment signature, réellement joué : `data-signature="<id>"` sur l'élément animé, `data-signature-trigger="<id>"` sur son déclencheur ; en `prefers-reduced-motion`, le fallback de la spec (aucun déplacement).
+- **Les 3 cas limites, marqués** : `data-cas="titre-long"` (l'intitulé le plus long de tes vraies données ; s'il est rempli en JS, `data-cas-texte="…"` le donne à `check`), `data-cas="vide"` (une phrase utile + une action), `data-cas="erreur"` (ce qui s'est passé, quoi faire, `role="alert"` ou bouton de reprise). `getdesign check` les mesure même s'ils sont cachés.
 Écris-le dans `design/work/` (jamais `/tmp` : une autre session doit pouvoir le reprendre), avec ses fichiers voisins (`design/work/data/`…). Puis contrôle-le :
 ```bash
 getdesign check design/work/prototype-v1.html --parcours   # charge, joue le parcours, capture chaque état
@@ -49,7 +56,18 @@ Corrige tout ce qui est bloquant ou en erreur (écrans actifs en double, texte s
 getdesign propose "Prototype complet v1 : <produit>" --file design/work/prototype-v1.html --screen "Prototype" --covers "<écrans du parcours qu'il contient>" --by claude --reading design/work/lecture.json
 getdesign critique <version> --parcours   # Gemini, quelques centimes : chaque état joué, face aux écrans d'apps de la barre
 ```
-Corrige tout ce que le critique relève et tout ce que le test du niveau produit (`niveau-produit.md`) fait tomber, dans une seule passe : `getdesign iterate <version> "Passe de finition : …" --file design/work/prototype-v1b.html --by claude`. Une deuxième critique seulement si la note face aux références reste sous 7.
+Corrige tout ce que le critique relève et tout ce que le test du niveau produit (`niveau-produit.md`) fait tomber : `getdesign iterate <version> "Corrections : …" --file design/work/prototype-v1b.html --by claude`. Une deuxième critique seulement si la note face aux références reste sous 7.
+
+Puis la **passe de finition, à part et prouvée** (les 10 % qui font le haut de gamme) :
+```bash
+getdesign finition start design/work/prototype-v1c.html   # copie de v1b : garde la version « avant »
+# retire ce qui ne justifie pas sa présence : conteneurs redondants, bordures, ombres, texte superflu, décor ;
+# règle alignements optiques, états (survol, focus, pression), cas limites. Pour CHAQUE retrait :
+getdesign finition coupe --type conteneur|bordure|ombre|texte|decor|animation --quoi "…" --pourquoi "…"
+getdesign finition valider   # refusée sans 3 coupes vérifiées dans le code, sans les 3 cas limites, avec un interdit de l'archétype
+getdesign iterate <version> "Passe de finition : <coupes>" --file design/work/prototype-v1c.html --by claude
+```
+Ne conclus jamais que le premier jet est déjà fini : si `valider` refuse, retire encore.
 
 Après chaque étape : `getdesign status --note "<ce qui est fait, ce qui reste>"`, pour qu'une autre session reprenne sans enquête.
 

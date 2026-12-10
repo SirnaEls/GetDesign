@@ -1,0 +1,27 @@
+{
+  "id": "atelier-dense",
+  "name": "Atelier dense",
+  "resume": "Outil qu'on ouvre tous les jours : beaucoup d'information lisible, retenue partout, l'action primaire seule en contraste.",
+  "pour": "SaaS métier, back-office, outil de pro, tableau de bord, éditeur, tout ce qu'on utilise des heures",
+  "mecanique": {
+    "densite": "corps 13 à 14 px, lignes de liste 32 à 40 px, 8 à 14 éléments visibles par écran de liste",
+    "separation": "espace et filets de 1 px à faible contraste ; jamais carte dans carte",
+    "contraste_action": "une seule action en couleur pleine par vue, le reste en neutres",
+    "motion": "réponse immédiate : 120 à 160 ms, courbe out, aucune animation qui se montre"
+  },
+  "tokens": {
+    "radius": { "sm": { "$value": "3px" }, "md": { "$value": "6px" }, "lg": { "$value": "8px" } },
+    "shadow": { "sm": { "$value": "0 1px 2px rgb(0 0 0 / 0.06)" }, "md": { "$value": "0 6px 16px -6px rgb(0 0 0 / 0.18)" } },
+    "ease": { "out": { "$value": "cubic-bezier(0.2, 0.8, 0.2, 1)" } },
+    "duration": { "fast": { "$value": "120ms" }, "base": { "$value": "160ms" } }
+  },
+  "interdits": [
+    { "id": "degrade", "texte": "Aucun dégradé : ni fond, ni bouton, ni texte.", "regle": { "type": "degrade" } },
+    { "id": "ombre-lourde", "texte": "Pas d'ombre au-delà de 16 px de flou, et seulement pour ce qui flotte (menu, popover, dialogue).", "regle": { "type": "ombre-max", "blur": 16 } },
+    { "id": "gros-rayons", "texte": "Rayons de 8 px maximum (pilules exceptées) : l'arrondi mou trahit le générique.", "regle": { "type": "rayon-max", "px": 8 } },
+    { "id": "animation-en-boucle", "texte": "Rien ne tourne en boucle à l'écran (hors indicateur de chargement en cours).", "regle": { "type": "animation-infinie" } },
+    { "id": "action-retardee", "texte": "Aucun délai ni transition de plus de 200 ms sur un bouton, un lien ou un champ.", "regle": { "type": "delai-action", "ms": 200 } },
+    { "id": "corps-gonfle", "texte": "Pas de corps de texte au-delà de 15 px dans l'interface.", "regle": { "type": "corps-max", "px": 15 } },
+    { "id": "cartes-kpi", "texte": "Pas de rangée de cartes KPI identiques avec graphique décoratif ; pas de cartes imbriquées.", "regle": null }
+  ]
+}

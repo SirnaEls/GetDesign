@@ -25,6 +25,7 @@ import { listArchetypes, findArchetype, activeArchetype, useArchetype, clearArch
 import { checkSignatures, addSignature, removeSignature, formatSignatures, SIGNATURE_FIELDS } from '../lib/signature.js';
 import { startFinition, addCoupe, validateFinition, readJournal, formatFinition, finitionMetrics, COUPE_TYPES, MIN_COUPES } from '../lib/finition.js';
 import { lintFile, formatLint } from '../lib/lint.js';
+import { nextPassDir, recordPass, validateQa, readQa, formatQa, DA_GRID } from '../lib/qa.js';
 import { projectStatus, formatStatus, writeNote, ensureWorkDir } from '../lib/status.js';
 import { conceptCheck, formatConceptCheck } from '../lib/convergence.js';
 import { screensOf } from '../lib/research.js';
@@ -112,6 +113,11 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   l'élément animé, data-signature-trigger="<id>" sur le déclencheur
                                   (getdesign check le joue en prefers-reduced-motion : rien ne doit bouger)
   getdesign signature remove <id>
+  getdesign qa <fichier> [--note "…"] Visual QA : rendu réel, parcours joué, captures de chaque état dans
+                                  design/work/qa/<nom>/passe-NN/, mesures (collisions, placeholders IA,
+                                  titres cassés, rayons, point focal, grille 4 px) + grille du DA à regarder.
+                                  Chaque passe après la première dit ce qui a été vu et corrigé (--note)
+  getdesign qa valider <fichier>  Refusée sous 2 passes, si la dernière a une erreur, ou si le fichier a changé
   getdesign finition start <fichier>   Ouvre la passe de finition (garde la version « avant »)
   getdesign finition coupe [fichier] --type conteneur|bordure|ombre|texte|decor|animation|autre --quoi "…" [--pourquoi "…"]
                                   Note un retrait dans le journal de coupes
@@ -295,6 +301,7 @@ const FLAGS = {
   archetype: ['tokens', 'restore'], archetypes: ['tokens', 'restore'], pack: ['json'],
   signature: ['id', 'flux', 'declencheur', 'mecanique', 'physique', 'reduced', 'reduced-motion'], signatures: [],
   finition: ['type', 'quoi', 'pourquoi', 'check'],
+  qa: ['note', 'desktop'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
@@ -696,6 +703,32 @@ try {
         console.log(formatSignatures(r));
         if (!r.ok) process.exitCode = 1;
       }
+      break;
+    }
+    case 'qa': {
+      const dir = designDir();
+      const [a, b] = args._;
+      if (a === 'valider' || a === 'show') {
+        if (!b) throw new Error(`getdesign qa ${a} <fichier.html>`);
+        if (a === 'show') { console.log(formatQa(readQa(dir, b))); break; }
+        const r = validateQa(dir, b);
+        console.log(formatQa(r.journal));
+        if (r.ok) console.log('✓ Visual QA validée : le rendu capturé est celui que tu livres.');
+        else { console.log('✖ Visual QA refusée :'); for (const w of r.why) console.log(`  - ${w}`); process.exitCode = 1; }
+        break;
+      }
+      if (!a || !/\.html?$/i.test(a)) throw new Error('getdesign qa <fichier.html> [--note "ce que tu as vu et corrigé"] | qa valider <fichier> | qa show <fichier>');
+      const { dir: shots, n } = nextPassDir(dir, a);
+      const viewport = args.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+      console.log(`Passe ${n} de Visual QA : rendu réel ${viewport.width}×${viewport.height}, parcours joué, captures de chaque état…`);
+      const r = await checkFile(a, { design: dir, walk: true, app: true, screens: screensOf(dir), shotsDir: shots, viewport, log: m => console.log(m) });
+      const { pass } = recordPass(dir, a, r, { note: args.note || '' });
+      console.log(formatCheck(r, { title: `Passe ${n}` }));
+      console.log(`\nCaptures : ${relative(process.cwd(), shots)}/ (${pass.captures.length} état(s)).`);
+      console.log('Regarde CHAQUE capture en directeur artistique intransigeant, à côté des références du benchmark :');
+      for (const q of DA_GRID) console.log(`  · ${q}`);
+      console.log('Puis corrige par soustraction et recalibrage, et relance : getdesign qa <fichier> --note "ce que tu as vu et corrigé". Valide avec getdesign qa valider <fichier>.');
+      if (pass.counts.bloquant || pass.counts.erreur) process.exitCode = 1;
       break;
     }
     case 'finition': {

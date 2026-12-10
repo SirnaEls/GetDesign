@@ -124,6 +124,17 @@ Un seul modèle, interrogé trois fois avec le même contexte, retombe sur la m�
 - Les images d'animation identiques au même octet près ne sont plus gardées.
 - Les skills ne donnent plus d'exemples de solutions tirées d'un projet précédent : des formes de raisonnement seulement, et `getdesign concept check` vérifie qu'un nouveau concept ne recycle pas un ancien.
 
+## Design premium : vraies refs, pack concret, Visual QA par captures
+
+Le seul critère est le rendu final. `/design-premium` (skill par défaut, avant `/design-v1`) :
+
+1. **Recherche terrain obligatoire** : 8 à 12 apps réelles et actuelles, leurs vraies captures (App Store, sites), regardées une à une. Rien de mémoire.
+2. **Extraction mesurée** par référence : navigation et densité, typo (tailles, ratios, graisses), part neutres / accent / surfaces, comment l'écran reste beau sans photo, écran phare et moment signature. Puis une synthèse croisée.
+3. **Pack** dans `design/pack/` : `benchmark.md`, `choregraphie.md`, `primitives.html` (3 à 5 composants étalons), `interdits.md` (6 à 8 règles JAMAIS / TOUJOURS), et `design/tokens.json` verrouillé (`getdesign lint` le fait respecter).
+4. **Visual QA** : `getdesign qa <fichier>` rend l'écran dans un vrai Chrome, joue le parcours, capture chaque état dans `design/work/qa/<nom>/passe-NN/` et mesure ce qui trahit un rendu IA :
+   collisions (texte ou filigrane sur un texte ou un contrôle), placeholders à initiale ou tuiles dégradées, noms qui cassent sur 3 lignes, trop de rayons, point focal absent ou typographie timide, cartes imbriquées, espacements hors grille de 4 px. Ces mesures tournent aussi dans `getdesign check`.
+   Chaque passe suivante dit ce qui a été vu et corrigé (`--note`) ; `getdesign qa valider` refuse sous 2 passes, avec une erreur, ou si le fichier a changé depuis la dernière capture.
+
 ## Noyau et archétypes : la méthode fixe, l'esthétique interchangeable
 
 getdesign sépare deux couches, pour éviter à la fois le « clone de Linear » et le slop générique :

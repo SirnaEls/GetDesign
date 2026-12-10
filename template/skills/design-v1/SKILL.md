@@ -5,6 +5,8 @@ description: En une seule commande, du contexte du projet à une v1 de niveau pr
 
 # v1 en une passe
 
+> **D'abord `/design-premium`.** Sa recherche sur vraies captures, son pack (benchmark, tokens verrouillés, chorégraphie, primitifs, interdits) et sa boucle `getdesign qa` priment sur les étapes ci-dessous quand elles diffèrent.
+
 L'objectif : qu'en ouvrant la v1, l'utilisateur se dise « c'est ça, maintenant on itère », pas « c'est propre mais pas waouh ». Ce qui manquait aux anciennes v1 n'était pas l'idée : c'était le **niveau produit** (navigation, élément persistant, images, matière, transitions, contenu vivant) et la **complétude** (une app qu'on manipule, pas un écran). Les itérations v2, v3… servent ensuite à affiner le goût, pas à rattraper le niveau.
 
 Tu fais tout, sans t'arrêter pour demander, sauf si le brief est vide et qu'aucun document ne dit ce qu'est le produit (alors : `/design-brief`, puis reprends ici). Tiens l'utilisateur au courant en une ligne par étape.

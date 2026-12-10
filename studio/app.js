@@ -180,6 +180,64 @@ function lineageBlock(cur, k, lin) {
     <details ${isLast ? '' : 'open'}><summary class="m">Historique des ${chain.length + 1} passes</summary><ol class="lin-list">${rows.reverse().join('')}</ol></details></div>`;
 }
 
+/** Propositions d'une version : toutes les clés, les lignées, et celles à montrer (dernière passe de chaque direction). */
+function propsOf(v) {
+  const order = [...(v.order || []), 'claude', 'gpt', 'gemini', 'fusion'];
+  const keys = [...new Set([...order.filter(k => v.status?.[k] || v.files.includes(k + '.html')), ...Object.keys(v.status || {}).filter(k => k !== 'critique'), ...v.files.map(f => f.replace(/\.html$/, ''))])];
+  const lin = lineages(v);
+  const grid = [...new Set(keys.filter(k => !lin.isIter.has(k)).map(k => lin.latest[k] || k))];
+  const fbOf = k => v.feedback?.[k + '.html'] || {};
+  return { keys, lin, grid, fbOf };
+}
+
+/** Galerie : toutes les propositions côte à côte, rendues au format choisi (desktop ou mobile). */
+function gallery(d, vs) {
+  const groups = (d.byScreen || []).filter(g => g.versions.length);
+  const screenOfV = id => groups.find(g => g.versions.some(x => x.id === id));
+  const filter = groups.some(g => g.screen === state.screenFilter) ? state.screenFilter : '';
+  const order = g => groups.indexOf(g);
+  const tiles = [];
+  for (const v of vs) {
+    const g = screenOfV(v.id);
+    if (filter && g?.screen !== filter) continue;
+    const { grid, fbOf, lin } = propsOf(v);
+    for (const k of grid) {
+      if (state.hideRejected && fbOf(k).verdict === 'reject') continue;
+      tiles.push({ v, k, g, fb: fbOf(k), lin });
+    }
+  }
+  tiles.sort((a, b) => (order(a.g) - order(b.g)) || String(b.v.createdAt).localeCompare(String(a.v.createdAt)));
+  const countOf = g => vs.filter(v => screenOfV(v.id) === g).reduce((n, v) => n + propsOf(v).grid.length, 0);
+  const total = groups.reduce((n, g) => n + countOf(g), 0);
+  const chips = `<div class="gfilter" role="tablist" aria-label="Écrans">
+    <button role="tab" class="${filter ? '' : 'on'}" aria-selected="${!filter}" data-screen-filter="">Tous <span>${total}</span></button>
+    ${groups.map(g => `<button role="tab" class="${g.screen === filter ? 'on' : ''}" aria-selected="${g.screen === filter}" data-screen-filter="${esc(g.screen)}">${g.final ? '<i class="ok" title="Choix final fait">✓</i>' : ''}${esc(g.screen)} <span>${countOf(g)}</span></button>`).join('')}</div>`;
+  const tile = ({ v, k, g, fb, lin }) => {
+    const file = k + '.html', st = v.status?.[k] || (v.files.includes(file) ? 'done' : '');
+    const multi = propsOf(v).grid.length > 1;
+    const title = (v.label || v.task || v.id) + (multi ? ` · ${labelOf(lin.rootOf[k] || k, v)}` : '');
+    const it = lin.rootOf[k] && lin.rootOf[k] !== k ? (v.iterations || []).find(i => i.file === file) : null;
+    const thumb = st === 'done' || v.files.includes(file)
+      ? `<div class="viewport" data-vp="${state.viewport}"><iframe src="${B}/design/versions/${esc(v.id)}/${esc(file)}?v=${state.stamp}" title="${esc(title)}" loading="lazy" tabindex="-1"></iframe></div>`
+      : `<div class="gthumb-st ${st === 'error' || st === 'interrupted' ? 'err' : ''}">${st === 'error' ? 'Erreur' : st === 'interrupted' ? 'Interrompue' : 'Génération…'}</div>`;
+    const adopted = v.adopted === file;
+    const badge = adopted ? '<span class="gbadge ok">✓ Choisie</span>' : fb.verdict === 'keep' ? '<span class="gbadge keep">Gardée</span>' : fb.verdict === 'reject' ? '<span class="gbadge rej">Rejetée</span>' : '';
+    return `<article class="gtile ${adopted ? 'adopted' : ''} ${fb.verdict === 'reject' ? 'rejected' : ''}" data-ver="${esc(v.id)}" data-file="${esc(file)}">
+      <button class="gthumb" data-open-tile="${esc(k)}" aria-label="Agrandir ${esc(title)}">${thumb}${badge}</button>
+      <div class="gmeta"><div class="gtitle" title="${esc(title)}">${esc(title)}</div>
+        <div class="gsub">${esc(g?.screen || '')}${it?.n ? ` · v${it.n}` : ''} · ${esc(fmtDate(v.createdAt))}</div></div>
+      <div class="gact">
+        ${adopted ? '<span class="gact-done" title="Choix final de cet écran">✓ Choisie</span>' : '<button class="gbtn primary" data-adopt title="Choix final pour cet écran">Choisir</button>'}
+        <button class="gbtn ${fb.verdict === 'keep' ? 'on' : ''}" data-verdict="keep" title="À garder pour la fusion" aria-pressed="${fb.verdict === 'keep'}">Garder</button>
+        <button class="gbtn ${fb.verdict === 'reject' ? 'on' : ''}" data-verdict="reject" title="Rien à reprendre" aria-pressed="${fb.verdict === 'reject'}">Rejeter</button>
+        <a class="gbtn icon" href="${B}/design/versions/${esc(v.id)}/${esc(file)}" target="_blank" data-open-vp title="Ouvrir dans un onglet" aria-label="Ouvrir dans un onglet">↗</a></div>
+    </article>`;
+  };
+  return chips +
+    `<div class="gtools"><span class="m">${tiles.length} proposition${tiles.length > 1 ? 's' : ''} · clique un aperçu pour l'agrandir, donner ton retour et itérer</span><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` +
+    (tiles.length ? `<div class="ggrid" data-vp="${state.viewport}">${tiles.map(tile).join('')}</div>` : '<div class="empty">Rien à montrer avec ce filtre.</div>');
+}
+
 function iterations(d, cur, keys, fbOf) {
   const its = cur.iterations || [];
   const kept = keys.filter(k => fbOf(k).verdict === 'keep');
@@ -474,15 +532,13 @@ const pages = {
     const vs = d.versions;
     const more = (extra = '') => `<details class="panel more" ${state.running || state.log.length ? 'open' : ''}><summary><b>Plus d'options</b> <span class="m">explorer une direction alternative avec Gemini${extra}</span></summary>${form.replace('class="panel cmp"', 'class="cmp"')}</details>`;
     if (!vs.length) return head('Propositions', 'Les directions rendues pour chaque écran de ton parcours.') + `<div class="empty" style="margin:4px 0 18px">Aucune proposition pour l'instant. Dans Claude Code : <code>/design-craft</code>. Elle arrivera ici toute seule.</div>` + more();
+    const seg = `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`;
+    // Vue par défaut : toutes les propositions côte à côte. Un clic sur un aperçu ouvre le détail (retour, itérations, fusion).
+    if (!state.detail) return head('Propositions', 'Toutes les versions côte à côte. Choisis, garde ou rejette directement ; clique un aperçu pour l\'agrandir.', seg) + gallery(d, vs) + more(', fusionner des propositions');
     const cur = (state.follow ? vs[0] : vs.find(v => v.id === state.version)) || vs[0]; state.version = cur.id;
-    const order = [...(cur.order || []), 'claude', 'gpt', 'gemini', 'fusion'];
-    const keys = [...new Set([...order.filter(k => cur.status?.[k] || cur.files.includes(k + '.html')), ...Object.keys(cur.status || {}).filter(k => k !== 'critique'), ...cur.files.map(f => f.replace(/\.html$/, ''))])];
-    const fbOf = k => cur.feedback?.[k + '.html'] || {};
     // Itérations : v2, v3… sont des passes successives d'une même direction, pas des propositions concurrentes.
     // La grille montre une carte par direction, avec sa dernière passe (« actuelle ») ; les précédentes vont dans l'historique.
-    const lin = lineages(cur);
-    const shownKey = k => lin.latest[k] || k;
-    const grid = [...new Set(keys.filter(k => !lin.isIter.has(k)).map(shownKey))];
+    const { keys, fbOf, lin, grid } = propsOf(cur);
     const visible = state.hideRejected ? grid.filter(k => fbOf(k).verdict !== 'reject') : grid;
     const shown = state.focus && keys.includes(state.focus) ? [state.focus] : visible;
     const groups = d.byScreen || [];
@@ -525,10 +581,8 @@ const pages = {
         <button class="btn primary" ${state.running ? 'disabled' : ''}>Fusionner</button></div></form>`;
     const costLine = cur.cost || cur.divergence ? `<div class="m" style="margin:8px 0">${cur.cost ? `Coût réel : ${usd(cur.cost.usd)}${cur.estimate?.max != null ? ` (estimé ${usd(cur.estimate.min)} à ${usd(cur.estimate.max)})` : ''} · ${cur.cost.calls} appels` : ''}${cur.divergence ? ` · divergence vérifiée : similarité max ${Math.max(0, ...(cur.divergence.pairs || []).map(x => x.similarite))}/10` : ''}</div>` : '';
     const many = grid.length > 1;
-    return head('Propositions', 'Pour chaque écran : regarde la version actuelle, donne ton retour pour l\'améliorer, puis choisis-la.',
-      `<div class="seg" id="vp-seg"><button data-vp-btn="desktop" class="${state.viewport === 'desktop' ? 'on' : ''}">Desktop</button><button data-vp-btn="mobile" class="${state.viewport === 'mobile' ? 'on' : ''}">Mobile</button></div>`) +
-      `<div class="vscreens">${groups.map(g => `<div class="vscreen ${g === curGroup ? 'on' : ''}"${g.versions.length === 1 ? ` data-version="${esc(g.versions[0].id)}" role="button" tabindex="0"` : ''}><div class="vscreen-h"><b>${esc(g.screen)}</b>${g.final ? `<span class="pill ok">✓ choisi</span>` : '<span class="pill wip">à choisir</span>'}</div>
-        ${g.versions.length > 1 ? `<div class="vlist">${g.versions.map(v => `<button class="panel vchip ${v.id === cur.id ? 'on' : ''}" data-version="${esc(v.id)}"><div class="vchip-t">${esc(v.label || v.task || v.id)}</div><div class="vchip-d">${esc(fmtDate(v.createdAt))}</div></button>`).join('')}</div>` : ''}</div>`).join('')}</div>` +
+    return subtabs() + `<div class="dhead"><button class="btn sm ghost" data-gallery>← Toutes les versions</button>${seg}</div>
+      <div class="page-head"><div>${kicker()}<h1 class="page dtitle" title="${esc(cur.task || '')}">${esc(cur.label || cur.task || cur.id)}</h1><p class="page-sub">${esc(curGroup?.screen || '')} · ${esc(fmtDate(cur.createdAt))}</p></div></div>` +
       (many || cur.adopted ? decision(d, cur, keys, fbOf) : '') +
       (many ? `<div class="vtools"><label class="chk"><input type="checkbox" data-hide-rejected ${state.hideRejected ? 'checked' : ''}> Masquer les rejetées</label></div>` : '') +
       `<div class="vgrid ${state.focus ? 'focus' : ''}">${shown.map(card).join('')}</div>` +
@@ -735,7 +789,7 @@ function openRef(id) {
 async function feedback(card, patch) {
   const file = card.dataset.file, cur = state.data.versions.find(v => v.id === state.version);
   const prev = cur?.feedback?.[file] || {};
-  const body = { file, rating: prev.rating ?? null, verdict: prev.verdict || '', comment: card.querySelector('[data-comment]').value, ...patch };
+  const body = { file, rating: prev.rating ?? null, verdict: prev.verdict || '', comment: card.querySelector('[data-comment]')?.value ?? prev.comment ?? '', ...patch };
   const m = await api(`/api/versions/${encodeURIComponent(state.version)}/feedback`, { method: 'POST', body });
   Object.assign(cur, m);
 }
@@ -756,11 +810,16 @@ document.addEventListener('click', async e => {
   if (sw) { navigator.clipboard?.writeText(sw.dataset.hex); return toast(`${sw.dataset.hex} copié`); }
   const ref = t.closest('[data-ref]'); if (ref) return openRef(ref.dataset.ref);
   if (t.closest('#drop') && !t.closest('form') && !t.closest('input')) return $('#file-in').click();
-  const v = t.closest('[data-version]'); if (v) { state.follow = false; state.version = v.dataset.version; state.focus = null; return render(); }
+  const v = t.closest('[data-version]'); if (v) { state.follow = false; state.version = v.dataset.version; state.focus = null; state.detail = true; return render(); }
+  const ot = t.closest('[data-open-tile]');
+  if (ot) { const tl = ot.closest('.gtile'); state.follow = false; state.version = tl.dataset.ver; state.focus = ot.dataset.openTile; state.detail = true; render(); scrollTo(0, 0); return; }
+  if (t.closest('[data-gallery]')) { state.detail = false; state.focus = null; render(); scrollTo(0, 0); return; }
+  const sf = t.closest('[data-screen-filter]'); if (sf) { state.screenFilter = sf.dataset.screenFilter; return render(); }
   const ft = t.closest('[data-focus-to]'); if (ft) { const lin = lineages(state.data.versions.find(v => v.id === state.version) || {}); const k = ft.dataset.focusTo; state.focus = lin.latest[lin.rootOf[k]] === k ? null : k; render(); return; }
   const f = t.closest('[data-focus]'); if (f) { state.focus = state.focus ? null : f.dataset.focus; return render(); }
   const vp = t.closest('[data-vp-btn]'); if (vp) { state.viewport = vp.dataset.vpBtn; return render(); }
-  const card = t.closest('.vcard');
+  const card = t.closest('.vcard, .gtile');
+  if (card?.dataset.ver) state.version = card.dataset.ver;
   if (card && t.closest('[data-rate]')) { await feedback(card, { rating: Number(t.closest('[data-rate]').dataset.rate) }); return render(); }
   if (card && t.closest('[data-verdict]')) { const v = t.closest('[data-verdict]').dataset.verdict; const prev = state.data.versions.find(x => x.id === state.version)?.feedback?.[card.dataset.file]?.verdict; await feedback(card, { verdict: prev === v ? '' : v }); return render(); }
   if (card && t.closest('[data-lib]')) {
@@ -797,8 +856,8 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-revert]')) { try { await api('/api/direction/revert', { method: 'POST' }); toast('Direction annulée : tokens d\'avant restaurés'); await load(); } catch (err) { toast(err.message, true); } return; }
   if (t.closest('[data-extract]')) { state.running = true; state.extracting = true; state.log = ['Extraction…']; render(); try { await api('/api/components/extract', { method: 'POST', body: {} }); } catch (err) { state.running = false; toast(err.message, true); render(); } return; }
   const gs = t.closest('[data-goto-screen]');
-  if (gs) { const g = state.data.byScreen?.find(x => x.screen === gs.dataset.gotoScreen); state.screen = gs.dataset.gotoScreen; if (g?.versions.length) { state.follow = false; state.version = (g.final?.version) || g.versions[0].id; } return; }
-  const vl = t.closest('[data-version-link]'); if (vl) { state.follow = false; state.version = vl.dataset.versionLink; return; }
+  if (gs) { const g = state.data.byScreen?.find(x => x.screen === gs.dataset.gotoScreen); state.screen = gs.dataset.gotoScreen; state.screenFilter = g?.versions.length ? gs.dataset.gotoScreen : ''; state.detail = false; if (g?.versions.length) { state.follow = false; state.version = (g.final?.version) || g.versions[0].id; } return; }
+  const vl = t.closest('[data-version-link]'); if (vl) { state.follow = false; state.detail = true; state.version = vl.dataset.versionLink; return; }
 });
 
 document.addEventListener('focusout', e => {
@@ -901,7 +960,7 @@ document.addEventListener('paste', e => {
   if (files.length) { e.preventDefault(); addFiles(files); }
 });
 
-window.addEventListener('hashchange', () => { state.focus = null; render(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { state.focus = null; if (route() !== 'versions') state.detail = false; render(); scrollTo(0, 0); });
 
 /* ---------- Live ---------- */
 function connect() {

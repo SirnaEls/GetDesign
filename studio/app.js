@@ -241,6 +241,109 @@ function nextAction(d) {
 }
 
 const STATE_FR = { done: 'Fait', wip: 'En cours', todo: 'À faire' };
+
+/* ---------- Lumière du projet : la teinte la plus vivante de sa direction, assombrie ---------- */
+function applyLight(d) {
+  const cfg = d.config?.studio?.lumiere;
+  const skip = /success|warning|danger|error|focus/i;
+  let best = null;
+  for (const c of d.project?.palette || []) {
+    if (skip.test(c.name)) continue;
+    const { r, g, b } = rgbOf(c.hex); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); const s = mx ? (mx - mn) / mx : 0;
+    if (s > 0.22 && (!best || s > best.s)) best = { hex: c.hex, s };
+  }
+  const base = cfg || best?.hex;
+  const root = document.documentElement.style;
+  if (!base) { for (const k of ['--st-amb', '--st-amb2', '--st-hue']) root.removeProperty(k); return; }
+  root.setProperty('--st-amb', `color-mix(in oklab, ${base} 30%, #09090b)`);
+  root.setProperty('--st-amb2', `color-mix(in oklab, ${base} 48%, #09090b)`);
+  root.setProperty('--st-hue', `color-mix(in oklab, ${base} 70%, #f2f0ec)`);
+}
+
+/* ---------- Accueil : la version en cours, vivante, et les références en orbite ---------- */
+function latestVersion(d) {
+  const vs = [...(d.versions || [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  for (const v of vs) {
+    const file = v.adopted || v.iterations?.at(-1)?.file || (v.files || [])[0];
+    if (file) return { v, file };
+  }
+  return null;
+}
+function orbit(d) {
+  const lv = latestVersion(d);
+  const scr = lv ? `<iframe src="${B}/design/versions/${esc(lv.v.id)}/${esc(lv.file)}?v=${state.stamp}" title="Version en cours" loading="lazy"></iframe>`
+    : `<div class="empty-scr">Ta première version apparaîtra ici.<br><code>/design-v1</code></div>`;
+  const label = lv ? esc(lv.v.screen || 'Version en cours') : 'Aucune version';
+  return `<div><div class="orbit" id="orbit"><div class="ring"></div><div class="ring b"></div><div class="center"><div class="device"><div class="scr">${scr}</div></div></div></div>
+    <div class="orbit-cap"><span class="chip-hue">${label}${lv ? ' · en direct' : ''}</span>${lv ? `<a href="#versions" data-version-link="${esc(lv.v.id)}">Ouvrir dans Versions →</a>` : ''}</div></div>`;
+}
+let orbitRun = 0;
+function startOrbit() {
+  const o = $('#orbit'); if (!o) return;
+  const fit = () => o.querySelectorAll('.device iframe').forEach(f => { f.style.transform = `scale(${f.parentElement.clientWidth / 390})`; });
+  fit(); new ResizeObserver(fit).observe(o);
+  const refs = (state.data.moodboard.refs || []).filter(r => r.image && r.verdict !== 'avoid');
+  const pick = [...refs.filter(r => r.store), ...refs.filter(r => !r.store && r.circle === 'hors-categorie'), ...refs.filter(r => !r.store && r.circle !== 'hors-categorie')];
+  const seen = new Set(), sats = [];
+  for (const r of pick) { const k = r.store ? r.product : r.id; if (seen.has(k)) continue; seen.add(k); sats.push(r); if (sats.length >= 16) break; }
+  if (!sats.length) return;
+  const els = [];
+  sats.forEach((r, i) => {
+    const el = document.createElement('a'); el.className = 'sat' + (r.store || r.kind === 'screen' ? ' app' : ''); el.href = '#moodboard'; el.title = r.title || r.product || '';
+    el.innerHTML = `<img src="${B}/design/moodboard/${encodeURIComponent(r.image).replace(/%2F/g, '/')}" alt="" loading="lazy">`;
+    o.appendChild(el);
+    const ring = i % 2, n = Math.ceil(sats.length / 2);
+    els.push({ el, a: (Math.floor(i / 2) / n) * Math.PI * 2 + (ring ? .4 : 0), rad: ring ? .335 : .465, speed: ring ? -.026 : .018 });
+  });
+  const run = ++orbitRun; let last = performance.now(), hover = false;
+  o.addEventListener('pointerenter', () => hover = true); o.addEventListener('pointerleave', () => hover = false);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tick = now => { if (run !== orbitRun || !o.isConnected) return; const dt = Math.min(.05, (now - last) / 1000); last = now; const W = o.clientWidth;
+    for (const s of els) { if (!hover && !still) s.a += s.speed * dt; s.el.style.transform = `translate(${(Math.cos(s.a) * s.rad * W).toFixed(1)}px,${(Math.sin(s.a) * s.rad * W).toFixed(1)}px)`; }
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+
+/* ---------- Palette de commandes (⌘K) ---------- */
+async function copyText(c) { try { await navigator.clipboard.writeText(c); toast(`Copié : ${c} · colle-le dans Claude Code`); } catch { toast('Copie impossible : sélectionne la commande à la main.', true); } }
+function paletteItems(q) {
+  const d = state.data; const n = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const has = s => !n || String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(n);
+  const out = [];
+  for (const [k, l] of ROUTES) if (has(l)) out.push({ g: 'Aller à', l, go: k });
+  const cmds = [['Faire une v1 complète (prototype de niveau produit)', '/design-v1'], ['Itérer sur la version en cours', '/design-iterate'], ['Chercher des références', '/design-research'],
+    ['Ajouter une app à la barre de niveau', 'getdesign apps search "…"'], ['Critique Gemini de la dernière version', 'getdesign critique'], ['Appliquer le design dans le code', '/design-apply']];
+  for (const [l, c] of cmds) if (has(l) || has(c)) out.push({ g: 'Copier pour Claude Code', l, copy: c, hint: c });
+  if (n && d) for (const r of (d.moodboard.refs || []).filter(r => has(`${r.title} ${r.product} ${(r.patterns || []).join(' ')}`)).slice(0, 6)) out.push({ g: 'Références', l: r.title || r.product || r.id, ref: r.id, hint: CIRCLE[r.circle] || r.kind || '' });
+  if (n && d) for (const v of (d.versions || []).filter(v => has(`${v.screen} ${v.task}`)).slice(0, 4)) out.push({ g: 'Versions', l: `${v.screen || 'Version'} · ${fmtDate(v.createdAt)}`, version: v.id });
+  return out;
+}
+function openPalette() {
+  if ($('.cmdp')) return;
+  const bg = document.createElement('div'); bg.className = 'cmdp-bg';
+  const box = document.createElement('div'); box.className = 'cmdp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Commandes');
+  box.innerHTML = '<input placeholder="Aller à, chercher une référence, copier une commande…" autocomplete="off" aria-label="Commande"><div class="cmdp-l"></div>';
+  document.body.append(bg, box);
+  const input = box.querySelector('input'), list = box.querySelector('.cmdp-l');
+  let sel = 0, items = [];
+  const close = () => { bg.remove(); box.remove(); };
+  const run = it => { close(); if (it.go) location.hash = it.go; else if (it.copy) copyText(it.copy); else if (it.ref) { location.hash = 'moodboard'; setTimeout(() => document.querySelector(`[data-ref="${CSS.escape(it.ref)}"]`)?.click(), 80); } else if (it.version) { state.version = it.version; location.hash = 'versions'; } };
+  const draw = () => { items = paletteItems(input.value); sel = Math.min(sel, Math.max(0, items.length - 1)); let g = '';
+    list.innerHTML = items.map((it, i) => `${it.g !== g ? `<div class="cmdp-g">${esc(g = it.g)}</div>` : ''}<button class="cmdp-o${i === sel ? ' sel' : ''}" data-i="${i}">${esc(it.l)}<span>${esc(it.hint || '')}</span></button>`).join('') || '<div class="cmdp-g">Rien trouvé</div>'; };
+  list.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) run(items[+b.dataset.i]); });
+  list.addEventListener('mousemove', e => { const b = e.target.closest('[data-i]'); if (b && +b.dataset.i !== sel) { sel = +b.dataset.i; list.querySelectorAll('.cmdp-o').forEach((x, j) => x.classList.toggle('sel', j === sel)); } });
+  input.addEventListener('input', () => { sel = 0; draw(); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); draw(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); draw(); e.preventDefault(); }
+    else if (e.key === 'Enter' && items[sel]) run(items[sel]);
+    else if (e.key === 'Escape') close();
+  });
+  bg.addEventListener('click', close);
+  draw(); input.focus();
+}
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('.cmdp') ? ($('.cmdp-bg').click()) : openPalette(); } });
+document.addEventListener('click', e => { if (e.target.closest('[data-cmdk]')) openPalette(); });
 function homeTop(d) {
   const st = steps(d), n = nextAction(d);
   const stepCards = NAV.filter(g => g.step).map(g => {
@@ -269,7 +372,8 @@ const pages = {
         <div class="pscreen-b"><div class="pscreen-t"><b>${esc(s.screen)}</b><span class="pill ${cls}">${label}</span></div>
         ${f ? `<div class="m">${esc(labelOf(f.file.replace(/\.html$/, '')))}${f.reading?.nom ? ` · « ${esc(f.reading.nom)} »` : ''}${f.reading?.famille ? ` · ${esc(f.reading.famille)}` : ''}</div>${f.reason ? `<div class="pscreen-r">${esc(f.reason)}</div>` : ''}` : ''}</div></a>`;
     };
-    return head(esc(p.name || 'Projet'), p.vision ? esc(p.vision) : 'Remplis la vision avec <code>/design-brief</code>.') + homeTop(d) +
+    const title = esc(p.name || 'Projet') + (dir?.nom ? `, <em>${esc(String(dir.nom).toLowerCase().startsWith(String(p.name || '').toLowerCase()) ? dir.nom : dir.nom.charAt(0).toLowerCase() + dir.nom.slice(1))}</em>` : '');
+    return `<div class="home-hero"><div>${head(title, p.vision ? esc(p.vision) : 'Remplis la vision avec <code>/design-brief</code>.')}</div>${orbit(d)}</div>` + homeTop(d) +
       `<h2 class="sec">Écrans <small>${(p.screens || []).filter(s => s.status === 'choisi').length}/${(p.screens || []).length} choisis</small></h2>
       ${(p.screens || []).length ? `<div class="pscreens">${p.screens.map(screen).join('')}</div>` : '<div class="empty">Liste les écrans dans <code>parcours.md</code>, puis lance <code>/design-craft</code> écran par écran.</div>'}
       <h2 class="sec">Direction retenue</h2>
@@ -327,7 +431,7 @@ const pages = {
     const item = (i, s) => `<div class="bitem"><img src="${img(s.id, i.shot || 'hero.jpg')}" loading="lazy" alt=""><div><div><span class="tag">${esc(TYPE_FR[i.type] || i.type)}</span> <b>${esc(i.name)}</b></div><div class="m">${esc(i.spec)}</div>${i.why ? `<div class="m"><b>Pourquoi</b> ${esc(i.why)}</div>` : ''}${i.transpose ? `<div class="m"><b>Transposer</b> ${esc(i.transpose)}</div>` : ''}
       ${inProject.has(i.id) ? '<span class="pill ok">dans le moodboard</span>' : `<button class="btn sm ghost" data-bank-use="${esc(i.id)}">Ajouter au moodboard</button>`}</div></div>`;
     const card = s => `<div class="panel bsite ${s.verdict === 'reject' ? 'rejected' : ''}">
-      <a href="${esc(s.finalUrl || s.url)}" target="_blank" rel="noopener"><img class="bsite-hero" src="${img(s.id, 'hero.jpg')}" loading="lazy" alt="${esc(s.title)}"></a>
+      <a href="${esc(s.finalUrl || s.url)}" target="_blank" rel="noopener"><img class="bsite-hero" src="${img(s.id, s.shots?.[0]?.file || 'hero.jpg')}" loading="lazy" alt="${esc(s.title)}"></a>
       <div class="bsite-b"><div class="bsite-t"><b>${esc(s.title)}</b>${s.score ? ` <span class="pill">${s.score}/5</span>` : ''}${s.circle ? ` <span class="tag">${esc(CIRCLE[s.circle] || s.circle)}</span>` : ''}</div>
         <div class="m">${esc(s.host)}${s.source ? ` · trouvé sur ${esc(s.source)}` : ''}${s.projects?.length ? ` · utilisé dans ${esc(s.projects.join(', '))}` : ''}</div>
         ${s.why ? `<div class="bsite-why">${esc(s.why)}</div>` : ''}
@@ -604,12 +708,16 @@ function render() {
     const mark = g.step ? `<span class="nav-n ${st[g.id]?.state || ''}" title="${esc(st[g.id]?.label || '')}">${st[g.id]?.state === 'done' ? '✓' : g.step}</span>` : '';
     return `${g.shared ? '<div class="nav-sep">Partagée entre tes projets</div>' : ''}<a href="#${g.items[0][0]}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}><span class="nav-l">${mark}${esc(g.title || g.items[0][1])}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`;
   }).join('');
+  $('#nav').insertAdjacentHTML('afterbegin', '<span class="nav-ind" aria-hidden="true"></span>');
+  const onA = $('#nav a.on'); if (onA) $('#nav .nav-ind').style.transform = `translateY(${onA.offsetTop}px)`; else $('#nav .nav-ind').style.opacity = 0;
+  applyLight(d);
   const y = scrollY;
   $('#main').innerHTML = pages[r](d);
   $('#main').dataset.page = r;
   for (const el of document.querySelectorAll('.pv, .pair, .logo-tile')) { if (state.theme) el.dataset.theme = state.theme; }
   scrollTo(0, y);
   sizeFrames();
+  if (r === 'projet') startOrbit();
   if (r === 'versions' && $('#cmp-form')) refreshEstimate(state.estimate ? 400 : 0);
 }
 

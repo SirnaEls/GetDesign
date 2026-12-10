@@ -76,3 +76,40 @@ test('Visual QA : 2 passes au moins, une note par correction, fichier inchangé 
   assert.equal(validateQa(dir, f).ok, false, 'un changement après validation demande une nouvelle passe');
   assert.equal(readQa(dir, f).passes.length, 2);
 });
+
+const rows = n => Array.from({ length: n }, (_, i) => `<li style="padding:16px 24px;font-size:17px">Sourate numéro ${i + 1}</li>`).join('');
+const mini = (scrim, btn, filled = true) => `${scrim ? '<div style="position:fixed;left:0;right:0;bottom:0;height:160px;pointer-events:none;background:linear-gradient(transparent,#0b0b0d 60%)"></div>' : ''}
+<div style="position:fixed;left:16px;right:16px;bottom:16px;height:64px;border-radius:20px;background:#1c1c20;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 20px">
+  <span style="font-size:15px">Al-Kahf</span>
+  <button aria-label="Pause" style="width:${btn}px;height:${btn}px;border-radius:50%;${filled ? 'background:#f5f5f7;color:#0b0b0d' : ''}">❚❚</button>
+</div>`;
+const fade = end => `<div style="position:fixed;inset:0;display:flex;flex-direction:column">
+  <div style="flex:1;overflow:auto;-webkit-mask-image:linear-gradient(transparent,#000 15%,#000 70%,transparent ${end}%);mask-image:linear-gradient(transparent,#000 15%,#000 70%,transparent ${end}%)">
+    ${Array.from({ length: 12 }, (_, i) => `<p style="font-size:30px;text-align:center;margin:24px">ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ ${i}</p>`).join('')}
+  </div>
+  <div style="height:120px;display:flex;justify-content:center;align-items:center"><button aria-label="Lecture" style="width:60px;height:60px;border-radius:50%;background:#e8e8ec;color:#0b0b0d">▶</button></div>
+</div>`;
+
+const visualOf = async (html, codes) => {
+  const dir = tempDesign();
+  mkdirSync(join(dir, 'work'), { recursive: true });
+  const f = join(dir, 'work', 'p.html');
+  writeFileSync(f, page(html));
+  const r = await checkFile(f, { design: dir });
+  return r.problems.filter(p => codes.includes(p.code));
+};
+
+test('Visual QA : flottant sans voile et bouton surdimensionné dans une pilule', { skip: noBrowser, timeout: 120_000 }, async () => {
+  const codes = ['flottant-sans-voile', 'bouton-surdimensionne'];
+  const bad = await visualOf(`<ul style="list-style:none;margin:0;padding:0">${rows(40)}</ul>${mini(false, 60)}`, codes);
+  assert.deepEqual([...new Set(bad.map(p => p.code))].sort(), codes.slice().sort());
+  const good = await visualOf(`<ul style="list-style:none;margin:0;padding:0 0 136px">${rows(40)}</ul>${mini(true, 48, false)}`, codes);
+  assert.deepEqual(good.map(p => p.message), []);
+});
+
+test('Visual QA : un fondu qui laisse passer du texte au ras des contrôles', { skip: noBrowser, timeout: 120_000 }, async () => {
+  const bad = await visualOf(fade(100), ['fondu-qui-fuit']);
+  assert.equal(bad.length, 1);
+  const good = await visualOf(fade(86), ['fondu-qui-fuit']);
+  assert.deepEqual(good.map(p => p.message), []);
+});

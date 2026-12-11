@@ -1,7 +1,7 @@
 // Savoir-faire : fichiers du skill, outils MCP (fontes, icônes, images, couleurs), catalogue de skills publics.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -166,4 +166,14 @@ test('catalogue : sources et MCP cohérents ; mcp add sans écraser', () => {
   for (const d of ['a/skills/x', 'b/skills/y', 'b/skills/z']) { mkdirSync(join(root, d), { recursive: true }); writeFileSync(join(root, d, 'SKILL.md'), '---\nname: n\n---'); }
   assert.equal(skillDirs({ dirs: ['a/skills', 'b/skills'], except: ['z'] }, root).length, 2);
   assert.ok(MCP_CATALOG.dembrandt.free && MCP_CATALOG.canva.setup === 'compte' && MCP_FREE_READY.includes('a11y'));
+});
+
+test('skills getdesign : chaque SKILL.md a un nom égal à son dossier et une description', () => {
+  const base = new URL('../template/skills/', import.meta.url).pathname;
+  for (const n of readdirSync(base)) {
+    const fm = frontmatter(readFileSync(join(base, n, 'SKILL.md'), 'utf8'));
+    assert.equal(fm.name, n);
+    assert.ok(fm.description.length > 40 && fm.description.length < 1024, n);
+  }
+  assert.ok(readdirSync(base).includes('design-refonte'));
 });

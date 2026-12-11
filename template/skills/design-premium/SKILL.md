@@ -48,5 +48,8 @@ getdesign qa valider design/work/<ecran>.html                # refusée sous 2 p
 ```
 Prends aussi tes propres captures à 2× des états clés (lecteur en cours, transition, vide, erreur) et regarde-les : la mesure ne voit pas tout. Ne livre pas tant que la capture ne tiendrait pas sur Layers ou Mobbin à côté des refs.
 
-## 6. Livrer
+## 6. Itérer ensuite (chaque retour)
+Chaque retour de l'utilisateur passe par `/design-iterate` : `getdesign focus <fichier> "<élément touché>"` (patterns des meilleures apps, captures à regarder, composition mesurée), fiche remplie avec 3 captures vues et 3 à 5 améliorations dont une appliquée, puis cette même Visual QA. Appliquer le retour seul ne suffit pas : l'élément doit sortir mieux composé.
+
+## 7. Livrer
 Une seule direction, irréprochable. Montre : les refs vues et ce qu'on en a pris, les captures finales après QA, et ce qui reste ouvert. Pas d'architecture, pas de variantes bâclées.

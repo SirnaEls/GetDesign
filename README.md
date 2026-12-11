@@ -134,6 +134,7 @@ Le seul critère est le rendu final. `/design-premium` (skill par défaut, avant
 4. **Visual QA** : `getdesign qa <fichier>` rend l'écran dans un vrai Chrome, joue le parcours, capture chaque état dans `design/work/qa/<nom>/passe-NN/` et mesure ce qui trahit un rendu IA :
    collisions (texte ou filigrane sur un texte ou un contrôle), placeholders à initiale ou tuiles dégradées, noms qui cassent sur 3 lignes, trop de rayons, point focal absent ou typographie timide, cartes imbriquées, espacements hors grille de 4 px, texte visible sous un flottant sans voile, rond plein qui écrase une pilule compacte, fondu qui laisse passer du texte au ras des contrôles. Ces mesures tournent aussi dans `getdesign check`.
    Chaque passe suivante dit ce qui a été vu et corrigé (`--note`) ; `getdesign qa valider` refuse sous 2 passes, avec une erreur, ou si le fichier a changé depuis la dernière capture.
+5. **Itérer avec focus** : `getdesign focus <fichier> "<élément>" [--selector …] [--clic …]` avant chaque itération : patterns de l'élément chez les meilleures apps (quoi regarder, bibliothèques de composants), captures déjà dans le projet et la banque, composition mesurée sur le rendu (rangée sans hiérarchie, zone morte, texte fantôme, rythme, alignements, cibles) et fiche `design/work/focus/<nom>/fiche-NN.md` à remplir (3 captures vues, pattern retenu, 3 à 5 améliorations dont une appliquée). `iterate --file` et `qa valider` refusent un focus incomplet.
 
 ## Noyau et archétypes : la méthode fixe, l'esthétique interchangeable
 

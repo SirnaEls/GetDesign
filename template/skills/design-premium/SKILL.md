@@ -32,6 +32,8 @@ Puis la **synthèse croisée** : quelle mécanique on prend à qui, et ce qui re
 - **Un seul point focal** par écran : le héros est monumental (≥ 1,5 × le niveau suivant), pas un décor.
 - **Zéro placeholder IA** : ni avatar à initiale, ni tuile dégradée, ni icône dans un rond de couleur, ni carte dans une carte, ni badge fluo. Sans vraie photo : typographique, architectural, éditorial, lumière, matière.
 - **Zones de sécurité** : aucun filigrane, texte de fond ou visuel ne touche un contrôle, une barre ou une métadonnée. Pas de texte décoratif en pseudo-élément.
+- **Flottants voilés** : un mini-lecteur, une barre ou un bouton flottant a toujours un voile (dégradé vers le fond) derrière lui, et la liste une marge basse qui laisse le dernier élément au-dessus. Dans une pilule compacte, pas de rond plein qui l'écrase : un glyphe seul ou un rond nettement plus petit.
+- **Fondus étanches** : un conteneur défilant à masque en fondu finit totalement transparent assez tôt pour qu'aucun texte ni diacritique ne flotte au ras des contrôles du bas.
 - **Un seul langage géométrique** : rayons, filets, inputs, graisses ; espacements sur 4 px.
 - **Vrai contenu, stress-test dès le départ** : noms les plus longs, RTL, vide, erreur, actif (`data-cas`). Un nom ne casse jamais sur 3 lignes.
 - **AA mesuré**, états focus/actif soignés, `tabular-nums`, ressorts tendus, aucun `ease-in-out` mou ni animation gadget.

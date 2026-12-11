@@ -20,6 +20,7 @@ import { serveMcp, installMcp } from '../lib/mcp.js';
 import { searchApps, appToBank, appText } from '../lib/stores.js';
 import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
+import { runFocus, validateFocus, formatFocus } from '../lib/focus.js';
 import { checkFile, formatCheck, checkCounts } from '../lib/check.js';
 import { listArchetypes, findArchetype, activeArchetype, useArchetype, clearArchetype, archetypePack, PACK_BUDGET } from '../lib/archetype.js';
 import { checkSignatures, addSignature, removeSignature, formatSignatures, SIGNATURE_FIELDS } from '../lib/signature.js';
@@ -79,7 +80,8 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Version suivante (v2, v3…) de la proposition choisie, avec ton
                                   retour ; garde tout le reste et tous les retours précédents
       --from gemini-2             Version de départ (défaut : dernière itération, sinon le choix final)
-      --file v.html --by claude   Enregistre une itération écrite par Claude Code (sans appel API)
+      --file v.html --by claude   Enregistre une itération écrite par Claude Code (sans appel API) ;
+                                  exige un focus rempli (getdesign focus), sauf --sans-recherche "raison"
   getdesign propose "<demande>" --file a.html [--file b.html]
                                   Enregistre des rendus écrits par Claude Code comme une version
                                   du Studio (sans appel API), capturés avec leurs animations
@@ -113,6 +115,13 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   l'élément animé, data-signature-trigger="<id>" sur le déclencheur
                                   (getdesign check le joue en prefers-reduced-motion : rien ne doit bouger)
   getdesign signature remove <id>
+  getdesign focus <fichier> "<élément>" [--selector ".ctrls"] [--clic "Al-Baqarah"]…
+                                  Avant d'itérer sur un élément : patterns des meilleures apps et bibliothèques
+                                  (captures du projet et de la banque à regarder), composition mesurée sur le
+                                  rendu (rangée sans hiérarchie, zone morte, texte fantôme, rythme, alignements,
+                                  cibles) et fiche design/work/focus/<nom>/fiche-NN.md à remplir
+  getdesign focus valider <fichier>  3 captures regardées, pattern retenu, 3 à 5 améliorations dont une
+                                  appliquée, fichier modifié depuis (iterate --file et qa valider l'exigent)
   getdesign qa <fichier> [--note "…"] Visual QA : rendu réel, parcours joué, captures de chaque état dans
                                   design/work/qa/<nom>/passe-NN/, mesures (collisions, placeholders IA,
                                   titres cassés, rayons, point focal, grille 4 px) + grille du DA à regarder.
@@ -251,7 +260,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const next = argv[i + 1];
       if (next && !next.startsWith('--') && !BOOL_FLAGS.has(a.slice(2))) {
-        if (a === '--pattern' || a === '--file') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
+        if (a === '--pattern' || a === '--file' || a === '--clic') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
         i++;
       }
       else args[a.slice(2)] = true;
@@ -295,7 +304,7 @@ const FLAGS = {
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
   apps: ['store', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
-  mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
+  mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture', 'sans-recherche'], focus: ['selector', 'clic', 'desktop', 'attente'],
   propose: ['file', 'screen', 'by', 'reading', 'label', 'capture', 'covers'], critique: ['refs', 'force', 'parcours'], polish: ['passes', 'parcours'], capture: ['frames'],
   check: ['parcours', 'json', 'app', 'desktop'], lint: ['json', 'archetype'], status: ['note', 'json'], concept: ['json'],
   archetype: ['tokens', 'restore'], archetypes: ['tokens', 'restore'], pack: ['json'],
@@ -628,7 +637,7 @@ try {
       // getdesign iterate [version] "retour" : le dernier argument est le retour, l'éventuel premier la version.
       const [first, ...others] = args._;
       const [ref, feedback] = others.length ? [first, others.join(' ')] : ['latest', first || ''];
-      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str([].concat(args.file || []).at(-1)), by: str(args.by), capture: args.capture !== false, log: m => console.log(m) });
+      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str([].concat(args.file || []).at(-1)), by: str(args.by), capture: args.capture !== false, sansRecherche: args['sans-recherche'], log: m => console.log(m) });
       console.log(`\n${r.file} (depuis ${r.from}) dans ${r.dir}\nDonne ton retour sur v${r.n} dans le Studio (onglet Versions) ou ici : getdesign iterate "…"`);
       break;
     }
@@ -705,6 +714,31 @@ try {
       }
       break;
     }
+    case 'focus': {
+      const dir = designDir();
+      const [a, b, ...more] = args._;
+      if (a === 'valider' || a === 'show') {
+        if (!b) throw new Error(`getdesign focus ${a} <fichier.html>`);
+        const r = validateFocus(dir, b);
+        if (r.fiche) console.log(`Fiche : ${relative(process.cwd(), r.fiche)}`);
+        if (r.ok) console.log(`✓ Focus rempli : ${r.refs.length} capture(s) regardée(s), ${r.items.length} amélioration(s), dont appliquée(s) : ${r.items.filter(i => /\[appliqu/i.test(i)).length}.`);
+        else { console.log('✖ Focus incomplet :'); for (const w of r.why) console.log(`  - ${w}`); process.exitCode = 1; }
+        break;
+      }
+      if (!a || !/\.html?$/i.test(a) || !b) throw new Error('getdesign focus <fichier.html> "<élément touché>" [--selector ".zone"] [--clic "texte ou sélecteur"]… | focus valider <fichier>');
+      const element = [b, ...more].join(' ');
+      const viewport = args.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+      console.log(`Focus sur « ${element} » : rendu réel ${viewport.width}×${viewport.height}, recherche ciblée, composition mesurée…`);
+      const r = await runFocus(dir, a, element, {
+        selector: str(args.selector), clicks: [].concat(args.clic || []).map(String), viewport, waitMs: Number(args.attente) || 900, log: m => console.log(m),
+        bankSearch: q => searchBank(q, { limit: 6 }).map(h => h.kind === 'item' ? `${h.entry.id} · ${h.entry.name} (${h.site?.title || h.entry.site}) : ${h.entry.spec}` : `${h.entry.id} · ${h.entry.title} : ${h.entry.why || ''}`),
+      });
+      console.log(formatFocus(r));
+      console.log(`\nFiche : ${relative(process.cwd(), r.fiche)}`);
+      console.log('Maintenant : regarde la capture du rendu et au moins 3 captures de référence, remplis « Refs regardées », « Pattern retenu »,');
+      console.log('« Améliorations » (3 à 5, priorisées, la première [appliquée]), applique, puis getdesign qa. Vérifie avec getdesign focus valider.');
+      break;
+    }
     case 'qa': {
       const dir = designDir();
       const [a, b] = args._;
@@ -713,6 +747,9 @@ try {
         if (a === 'show') { console.log(formatQa(readQa(dir, b))); break; }
         const r = validateQa(dir, b);
         console.log(formatQa(r.journal));
+        const fo = validateFocus(dir, b);
+        if (fo.fiche && !fo.ok) { r.ok = false; r.why.push(...fo.why.map(w => `Focus : ${w}`)); }
+        else if (fo.fiche) console.log(`Focus : ${fo.items.length} amélioration(s), ${fo.refs.length} référence(s) regardée(s).`);
         if (r.ok) console.log('✓ Visual QA validée : le rendu capturé est celui que tu livres.');
         else { console.log('✖ Visual QA refusée :'); for (const w of r.why) console.log(`  - ${w}`); process.exitCode = 1; }
         break;

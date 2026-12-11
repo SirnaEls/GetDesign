@@ -119,7 +119,7 @@ test('itération sur un rendu d\'atelier sans --from ; critique avec règles et 
   try {
     const p = await propose(dir, 'Accueil', { files: [src], capture: false });
     const v2 = join(dir, 'v2.html'); writeFileSync(v2, '<p>gemini v2</p>');
-    const r = await iterate(dir, p.id, { feedback: 'passe 1', file: v2, capture: false });
+    const r = await iterate(dir, p.id, { feedback: 'passe 1', file: v2, capture: false, sansRecherche: 'test' });
     assert.deepEqual([r.file, r.from], ['v2.html', 'claude-1.html']);
     await critiqueFile(dir, p.id, 'claude-1');
     await critiqueFile(dir, p.id);

@@ -27,7 +27,8 @@ import { checkSignatures, addSignature, removeSignature, formatSignatures, SIGNA
 import { startFinition, addCoupe, validateFinition, readJournal, formatFinition, finitionMetrics, COUPE_TYPES, MIN_COUPES } from '../lib/finition.js';
 import { lintFile, formatLint } from '../lib/lint.js';
 import { nextPassDir, recordPass, validateQa, readQa, formatQa, DA_GRID } from '../lib/qa.js';
-import { projectStatus, formatStatus, writeNote, ensureWorkDir } from '../lib/status.js';
+import { projectStatus, formatStatus, writeNote, ensureWorkDir, currentFile } from '../lib/status.js';
+import { readUx, checkUx, formatUx, addJob, addContexte, addEcran, addFlux, removeUx, saveRun } from '../lib/ux.js';
 import { conceptCheck, formatConceptCheck } from '../lib/convergence.js';
 import { screensOf } from '../lib/research.js';
 import { propose, critiqueFile, polish, checkVersionFile } from '../lib/craft.js';
@@ -115,6 +116,21 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   l'élément animé, data-signature-trigger="<id>" sur le déclencheur
                                   (getdesign check le joue en prefers-reduced-motion : rien ne doit bouger)
   getdesign signature remove <id>
+  getdesign ux [check]            Travail UX (design/ux.md + ux.json) : jobs, contextes d'usage, hiérarchie des
+                                  écrans, flux testables. Code 1 s'il manque de quoi dessiner pour quelqu'un
+  getdesign ux job add --qui "…" --quand "…" --veux "…" --pour "…" [--priorite 1]
+  getdesign ux contexte add --nom "En conduite" --mains occupees --yeux occupes [--attention partielle]
+                       [--environnement nuit] [--cible-min 64] [--texte-min 22] [--actions-max 3]
+                       [--sans-saisie] [--pouce] [--activer "#voiture" | "Mode voiture"]
+                                  Les contraintes donnent des seuils mesurés (cibles, texte, charge, saisie)
+  getdesign ux ecran add --nom "Lecteur" --voir "ce qu'on saisit en 1 s" --action "Pause"
+  getdesign ux flux add --nom "…" --job <id> [--contexte <id>] --etape "Accueil > Reprendre" [--etape …]
+                       --budget 2 --succes "En lecture" --critere "…" [--depart "#voiture"]
+  getdesign ux jouer [fichier.html|version] [--desktop] [--json]
+                                  Joue chaque flux dans Chrome : gestes contre budget, cibles, texte, charge,
+                                  saisie, noms accessibles, action principale, succès atteint (aussi dans
+                                  check --parcours et critique --parcours)
+  getdesign ux remove job|contexte|ecran|flux <id>
   getdesign focus <fichier> "<élément>" [--selector ".ctrls"] [--clic "Al-Baqarah"]…
                                   Avant d'itérer sur un élément : patterns des meilleures apps et bibliothèques
                                   (captures du projet et de la banque à regarder), composition mesurée sur le
@@ -251,7 +267,7 @@ Clé API (variable d'environnement ou fichier .env à la racine) :
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['desktop', 'parcours', 'json', 'full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
+const BOOL_FLAGS = new Set(['desktop', 'parcours', 'json', 'full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills', 'sans-saisie', 'pouce']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -260,7 +276,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const next = argv[i + 1];
       if (next && !next.startsWith('--') && !BOOL_FLAGS.has(a.slice(2))) {
-        if (a === '--pattern' || a === '--file' || a === '--clic') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
+        if (a === '--pattern' || a === '--file' || a === '--clic' || a === '--etape') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
         i++;
       }
       else args[a.slice(2)] = true;
@@ -310,6 +326,7 @@ const FLAGS = {
   archetype: ['tokens', 'restore'], archetypes: ['tokens', 'restore'], pack: ['json'],
   signature: ['id', 'flux', 'declencheur', 'mecanique', 'physique', 'reduced', 'reduced-motion'], signatures: [],
   finition: ['type', 'quoi', 'pourquoi', 'check'],
+  ux: ['id', 'qui', 'quand', 'veux', 'pour', 'priorite', 'nom', 'mains', 'yeux', 'attention', 'environnement', 'cible-min', 'texte-min', 'actions-max', 'sans-saisie', 'pouce', 'theme', 'activer', 'note', 'voir', 'action', 'job', 'contexte', 'etape', 'budget', 'succes', 'critere', 'depart', 'desktop', 'json'],
   qa: ['note', 'desktop'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
@@ -654,6 +671,7 @@ try {
       const r = isFile
         ? await checkFile(a, { design: dir, walk: !!args.parcours, app: args.app !== false, screens: screensOf(dir), shotsDir: args.parcours ? join(ensureWorkDir(dir), 'check', a.split(/[\/\\]/).pop().replace(/\.html?$/i, '')) : undefined, viewport: args.desktop ? { width: 1440, height: 900 } : readConfig(dir).generation?.viewport?.width ? viewportFor('', readConfig(dir)) : { width: 390, height: 844 }, log: m => console.log(m) })
         : await checkVersionFile(dir, a || 'latest', b, { walk: !!args.parcours, app: args.app !== false, log: m => console.log(m) });
+      if (r.info?.ux) saveRun(dir, isFile ? relative(dir, resolve(a)) : `versions/${r.id}/${r.file}`, r.info.ux);
       if (args.json) console.log(JSON.stringify({ ok: r.ok, counts: checkCounts(r), problems: r.problems, states: r.states?.map(s => ({ label: s.label, file: s.file })) }, null, 2));
       else console.log(formatCheck(r, { title: isFile ? `Contrôle de ${a}` : `Contrôle de ${r.file} (${r.id})` }));
       if (args.parcours && !args.json && r.states?.length > 1) console.log(`Captures des états : ${isFile ? 'design/work/check/' : `design/versions/${r.id}/check-${r.key}/`}`);
@@ -710,6 +728,48 @@ try {
       } else {
         const r = checkSignatures(dir);
         console.log(formatSignatures(r));
+        if (!r.ok) process.exitCode = 1;
+      }
+      break;
+    }
+    case 'ux': {
+      const dir = designDir();
+      const [sub, kind, id] = args._;
+      if (sub === 'job' && kind === 'add') {
+        const j = addJob(dir, { id: str(args.id), qui: str(args.qui), quand: str(args.quand), veux: str(args.veux), pour: str(args.pour), priorite: str(args.priorite) });
+        console.log(`✓ Job « ${j.id} »${j.priorite === 1 ? ' (prioritaire)' : ''} : quand ${j.quand}, je veux ${j.veux}, pour ${j.pour}`);
+      } else if (sub === 'contexte' && kind === 'add') {
+        const c = addContexte(dir, { id: str(args.id), nom: str(args.nom), mains: str(args.mains), yeux: str(args.yeux), attention: str(args.attention), environnement: str(args.environnement), activer: str(args.activer), note: str(args.note),
+          ...(args['cible-min'] !== undefined ? { cibleMin: Number(args['cible-min']) } : {}), ...(args['texte-min'] !== undefined ? { texteMin: Number(args['texte-min']) } : {}), ...(args['actions-max'] !== undefined ? { actionsMax: Number(args['actions-max']) } : {}),
+          ...(args['sans-saisie'] ? { saisie: false } : {}), ...(args.pouce ? { pouce: true } : {}), ...(str(args.theme) ? { theme: str(args.theme) } : {}) });
+        const g = c.effectives;
+        console.log(`✓ Contexte « ${c.nom} » (${c.id}) → cibles ≥ ${g.cibleMin} px${g.texteMin ? `, texte ≥ ${g.texteMin} px` : ''}${g.actionsMax ? `, ${g.actionsMax} actions max à l'écran` : ''}${g.saisie ? '' : ', aucune saisie'}${g.pouce ? ', à portée du pouce' : ''}${g.theme ? `, thème ${g.theme}` : ''}${c.activer ? `\nActivé dans le prototype par : ${c.activer}` : '\nSi le prototype a un mode dédié, dis comment l\'ouvrir : --activer "#voiture" ou --activer "Mode voiture"'}`);
+      } else if (sub === 'ecran' && kind === 'add') {
+        const e = addEcran(dir, { id: str(args.id), nom: str(args.nom), voir: str(args.voir), action: str(args.action) });
+        console.log(`✓ Écran « ${e.nom} » : en 1 s → ${e.voir} · action principale → « ${e.action} »`);
+      } else if (sub === 'flux' && kind === 'add') {
+        const f = addFlux(dir, { id: str(args.id), nom: str(args.nom), job: str(args.job), contexte: str(args.contexte), depart: str(args.depart), etapes: [].concat(args.etape || []).filter(x => typeof x === 'string'), budget: str(args.budget), succes: str(args.succes), critere: str(args.critere) });
+        console.log(`✓ Flux « ${f.nom} » (${f.id}) : ${f.etapes.length} étape(s), budget ${f.budget} geste(s).\nIl sera joué par getdesign ux jouer <fichier.html> et getdesign check --parcours.`);
+      } else if (sub === 'remove') {
+        console.log(removeUx(dir, kind, id) ? `✓ Retiré : ${kind} ${id}` : `Rien à retirer (${kind} ${id}).`);
+      } else if (sub === 'jouer') {
+        const ux = readUx(dir);
+        if (!ux.flux.length) throw new Error('Aucun flux dans design/ux.json : /design-ux, puis getdesign ux flux add …');
+        let target = kind;
+        if (!target || !/\.html?$/i.test(target)) {
+          const vid = findVersion(dir, target || 'latest');
+          const meta = JSON.parse(readFileSync(join(dir, 'versions', vid, 'meta.json'), 'utf8'));
+          target = join(dir, 'versions', vid, currentFile(meta));
+        }
+        const viewport = args.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+        const r = await checkFile(target, { design: dir, app: false, ux, viewport, log: m => console.log(m) });
+        saveRun(dir, relative(dir, resolve(target)), r.info.ux || []);
+        if (args.json) console.log(JSON.stringify({ ok: !r.problems.some(x => x.level !== 'avertissement'), runs: r.info.ux, problems: r.problems }, null, 2));
+        else console.log(formatCheck(r, { title: `\nFlux UX joués sur ${relative(process.cwd(), resolve(target))}` }));
+        if (r.problems.some(x => x.level === 'bloquant' || x.level === 'erreur')) process.exitCode = 1;
+      } else {
+        const r = checkUx(dir);
+        if (args.json) console.log(JSON.stringify(r, null, 2)); else console.log(formatUx(r));
         if (!r.ok) process.exitCode = 1;
       }
       break;

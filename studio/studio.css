@@ -321,6 +321,7 @@ input.f:focus, textarea.f:focus { outline: none; border-color: var(--st-ink); }
 .pill { font: 11px var(--st-mono); padding: 2px 8px; border-radius: 999px; background: var(--st-sunken); color: var(--st-ink-3); white-space: nowrap; }
 .pill.ok { color: var(--st-ok, #2f7d4f); background: color-mix(in srgb, var(--st-ok, #2f7d4f) 12%, transparent); }
 .pill.wip { color: #9a6b00; background: color-mix(in srgb, #d9a400 14%, transparent); }
+.pill.ko { color: #b42318; background: color-mix(in srgb, #d92d20 12%, transparent); }
 .pgrid { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
 @media (max-width: 900px) { .pgrid { grid-template-columns: 1fr; } }
 .pcard { padding: 16px; display: grid; gap: 12px; align-content: start; }

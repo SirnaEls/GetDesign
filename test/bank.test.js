@@ -136,7 +136,8 @@ test('itérations : v2, v3… depuis le choix, retours cumulés ; itération éc
     // Itération écrite par Claude Code : pas d'appel API.
     const n = f.calls.length;
     const tmp = join(dir, 'v.html'); writeFileSync(tmp, '<p>claude</p>');
-    const r4 = await iterate(dir, 'latest', { feedback: 'arabe sur la ligne de base', file: tmp, capture: false });
+    await assert.rejects(iterate(dir, 'latest', { feedback: 'arabe sur la ligne de base', file: tmp, capture: false }), /focus n'est pas fait/);
+    const r4 = await iterate(dir, 'latest', { feedback: 'arabe sur la ligne de base', file: tmp, capture: false, sansRecherche: 'test' });
     assert.equal(f.calls.length, n);
     assert.equal(readFileSync(join(vdir, 'v4.html'), 'utf8'), '<p>claude</p>');
     const meta = JSON.parse(readFileSync(join(vdir, 'meta.json'), 'utf8'));

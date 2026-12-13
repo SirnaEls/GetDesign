@@ -20,12 +20,15 @@ import { serveMcp, installMcp } from '../lib/mcp.js';
 import { searchApps, appToBank, appText } from '../lib/stores.js';
 import { SKILL_SOURCES, addSkills, listInstalledSkills, MCP_CATALOG, MCP_FREE_READY, addMcp } from '../lib/catalog.js';
 import { iterate } from '../lib/iterate.js';
+import { runFocus, validateFocus, formatFocus } from '../lib/focus.js';
 import { checkFile, formatCheck, checkCounts } from '../lib/check.js';
 import { listArchetypes, findArchetype, activeArchetype, useArchetype, clearArchetype, archetypePack, PACK_BUDGET } from '../lib/archetype.js';
 import { checkSignatures, addSignature, removeSignature, formatSignatures, SIGNATURE_FIELDS } from '../lib/signature.js';
 import { startFinition, addCoupe, validateFinition, readJournal, formatFinition, finitionMetrics, COUPE_TYPES, MIN_COUPES } from '../lib/finition.js';
 import { lintFile, formatLint } from '../lib/lint.js';
-import { projectStatus, formatStatus, writeNote, ensureWorkDir } from '../lib/status.js';
+import { nextPassDir, recordPass, validateQa, readQa, formatQa, DA_GRID } from '../lib/qa.js';
+import { projectStatus, formatStatus, writeNote, ensureWorkDir, currentFile } from '../lib/status.js';
+import { readUx, checkUx, formatUx, addJob, addContexte, addEcran, addFlux, removeUx, saveRun } from '../lib/ux.js';
 import { conceptCheck, formatConceptCheck } from '../lib/convergence.js';
 import { screensOf } from '../lib/research.js';
 import { propose, critiqueFile, polish, checkVersionFile } from '../lib/craft.js';
@@ -78,7 +81,8 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   Version suivante (v2, v3…) de la proposition choisie, avec ton
                                   retour ; garde tout le reste et tous les retours précédents
       --from gemini-2             Version de départ (défaut : dernière itération, sinon le choix final)
-      --file v.html --by claude   Enregistre une itération écrite par Claude Code (sans appel API)
+      --file v.html --by claude   Enregistre une itération écrite par Claude Code (sans appel API) ;
+                                  exige un focus rempli (getdesign focus), sauf --sans-recherche "raison"
   getdesign propose "<demande>" --file a.html [--file b.html]
                                   Enregistre des rendus écrits par Claude Code comme une version
                                   du Studio (sans appel API), capturés avec leurs animations
@@ -112,6 +116,33 @@ getdesign : ton design system vit dans le repo, l'IA le respecte.
                                   l'élément animé, data-signature-trigger="<id>" sur le déclencheur
                                   (getdesign check le joue en prefers-reduced-motion : rien ne doit bouger)
   getdesign signature remove <id>
+  getdesign ux [check]            Travail UX (design/ux.md + ux.json) : jobs, contextes d'usage, hiérarchie des
+                                  écrans, flux testables. Code 1 s'il manque de quoi dessiner pour quelqu'un
+  getdesign ux job add --qui "…" --quand "…" --veux "…" --pour "…" [--priorite 1]
+  getdesign ux contexte add --nom "En conduite" --mains occupees --yeux occupes [--attention partielle]
+                       [--environnement nuit] [--cible-min 64] [--texte-min 22] [--actions-max 3]
+                       [--sans-saisie] [--pouce] [--activer "#voiture" | "Mode voiture"]
+                                  Les contraintes donnent des seuils mesurés (cibles, texte, charge, saisie)
+  getdesign ux ecran add --nom "Lecteur" --voir "ce qu'on saisit en 1 s" --action "Pause"
+  getdesign ux flux add --nom "…" --job <id> [--contexte <id>] --etape "Accueil > Reprendre" [--etape …]
+                       --budget 2 --succes "En lecture" --critere "…" [--depart "#voiture"]
+  getdesign ux jouer [fichier.html|version] [--desktop] [--json]
+                                  Joue chaque flux dans Chrome : gestes contre budget, cibles, texte, charge,
+                                  saisie, noms accessibles, action principale, succès atteint (aussi dans
+                                  check --parcours et critique --parcours)
+  getdesign ux remove job|contexte|ecran|flux <id>
+  getdesign focus <fichier> "<élément>" [--selector ".ctrls"] [--clic "Al-Baqarah"]…
+                                  Avant d'itérer sur un élément : patterns des meilleures apps et bibliothèques
+                                  (captures du projet et de la banque à regarder), composition mesurée sur le
+                                  rendu (rangée sans hiérarchie, zone morte, texte fantôme, rythme, alignements,
+                                  cibles) et fiche design/work/focus/<nom>/fiche-NN.md à remplir
+  getdesign focus valider <fichier>  3 captures regardées, pattern retenu, 3 à 5 améliorations dont une
+                                  appliquée, fichier modifié depuis (iterate --file et qa valider l'exigent)
+  getdesign qa <fichier> [--note "…"] Visual QA : rendu réel, parcours joué, captures de chaque état dans
+                                  design/work/qa/<nom>/passe-NN/, mesures (collisions, placeholders IA,
+                                  titres cassés, rayons, point focal, grille 4 px) + grille du DA à regarder.
+                                  Chaque passe après la première dit ce qui a été vu et corrigé (--note)
+  getdesign qa valider <fichier>  Refusée sous 2 passes, si la dernière a une erreur, ou si le fichier a changé
   getdesign finition start <fichier>   Ouvre la passe de finition (garde la version « avant »)
   getdesign finition coupe [fichier] --type conteneur|bordure|ombre|texte|decor|animation|autre --quoi "…" [--pourquoi "…"]
                                   Note un retrait dans le journal de coupes
@@ -236,7 +267,7 @@ Clé API (variable d'environnement ou fichier .env à la racine) :
   Claude et GPT sont désactivés ; pour les réactiver : "providers": ["gemini", "claude"] et leur clé.
 `;
 
-const BOOL_FLAGS = new Set(['desktop', 'parcours', 'json', 'full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills']);
+const BOOL_FLAGS = new Set(['desktop', 'parcours', 'json', 'full', 'use', 'yes', 'init', 'direction', 'capture', 'force', 'open', 'judge', 'images', 'help', 'live', 'diverge', 'critic', 'explore', 'bare', 'refs', 'frames', 'mobbin', 'free', 'actifs', 'skills', 'sans-saisie', 'pouce']);
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -245,7 +276,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const next = argv[i + 1];
       if (next && !next.startsWith('--') && !BOOL_FLAGS.has(a.slice(2))) {
-        if (a === '--pattern' || a === '--file') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
+        if (a === '--pattern' || a === '--file' || a === '--clic' || a === '--etape') (args[a.slice(2)] ||= []).push(next); else args[a.slice(2)] = next;
         i++;
       }
       else args[a.slice(2)] = true;
@@ -289,12 +320,14 @@ const FLAGS = {
   scrape: ['why', 'tags', 'mood', 'circle', 'source', 'force', 'use', 'screen'],
   apps: ['store', 'country', 'limit', 'why', 'circle', 'tags', 'mood', 'use', 'screen', 'max'],
   bank: ['type', 'circle', 'limit', 'site', 'name', 'spec', 'why', 'transpose', 'shot', 'tags', 'mood', 'screens', 'score', 'verdict', 'screen', 'full'],
-  mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture'],
+  mcp: ['mobbin', 'free'], skills: ['actifs'], iterate: ['from', 'file', 'by', 'capture', 'sans-recherche'], focus: ['selector', 'clic', 'desktop', 'attente'],
   propose: ['file', 'screen', 'by', 'reading', 'label', 'capture', 'covers'], critique: ['refs', 'force', 'parcours'], polish: ['passes', 'parcours'], capture: ['frames'],
   check: ['parcours', 'json', 'app', 'desktop'], lint: ['json', 'archetype'], status: ['note', 'json'], concept: ['json'],
   archetype: ['tokens', 'restore'], archetypes: ['tokens', 'restore'], pack: ['json'],
   signature: ['id', 'flux', 'declencheur', 'mecanique', 'physique', 'reduced', 'reduced-motion'], signatures: [],
   finition: ['type', 'quoi', 'pourquoi', 'check'],
+  ux: ['id', 'qui', 'quand', 'veux', 'pour', 'priorite', 'nom', 'mains', 'yeux', 'attention', 'environnement', 'cible-min', 'texte-min', 'actions-max', 'sans-saisie', 'pouce', 'theme', 'activer', 'note', 'voir', 'action', 'job', 'contexte', 'etape', 'budget', 'succes', 'critere', 'depart', 'desktop', 'json'],
+  qa: ['note', 'desktop'],
 };
 // Une option inconnue était ignorée en silence (ex : compare --label avant qu'elle existe) : on le dit.
 for (const k of Object.keys(FLAGS)) if (k !== 'init') FLAGS[k].push('project');
@@ -621,7 +654,7 @@ try {
       // getdesign iterate [version] "retour" : le dernier argument est le retour, l'éventuel premier la version.
       const [first, ...others] = args._;
       const [ref, feedback] = others.length ? [first, others.join(' ')] : ['latest', first || ''];
-      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str([].concat(args.file || []).at(-1)), by: str(args.by), capture: args.capture !== false, log: m => console.log(m) });
+      const r = await iterate(dir, ref, { from: str(args.from), feedback, file: str([].concat(args.file || []).at(-1)), by: str(args.by), capture: args.capture !== false, sansRecherche: args['sans-recherche'], log: m => console.log(m) });
       console.log(`\n${r.file} (depuis ${r.from}) dans ${r.dir}\nDonne ton retour sur v${r.n} dans le Studio (onglet Versions) ou ici : getdesign iterate "…"`);
       break;
     }
@@ -638,6 +671,7 @@ try {
       const r = isFile
         ? await checkFile(a, { design: dir, walk: !!args.parcours, app: args.app !== false, screens: screensOf(dir), shotsDir: args.parcours ? join(ensureWorkDir(dir), 'check', a.split(/[\/\\]/).pop().replace(/\.html?$/i, '')) : undefined, viewport: args.desktop ? { width: 1440, height: 900 } : readConfig(dir).generation?.viewport?.width ? viewportFor('', readConfig(dir)) : { width: 390, height: 844 }, log: m => console.log(m) })
         : await checkVersionFile(dir, a || 'latest', b, { walk: !!args.parcours, app: args.app !== false, log: m => console.log(m) });
+      if (r.info?.ux) saveRun(dir, isFile ? relative(dir, resolve(a)) : `versions/${r.id}/${r.file}`, r.info.ux);
       if (args.json) console.log(JSON.stringify({ ok: r.ok, counts: checkCounts(r), problems: r.problems, states: r.states?.map(s => ({ label: s.label, file: s.file })) }, null, 2));
       else console.log(formatCheck(r, { title: isFile ? `Contrôle de ${a}` : `Contrôle de ${r.file} (${r.id})` }));
       if (args.parcours && !args.json && r.states?.length > 1) console.log(`Captures des états : ${isFile ? 'design/work/check/' : `design/versions/${r.id}/check-${r.key}/`}`);
@@ -696,6 +730,102 @@ try {
         console.log(formatSignatures(r));
         if (!r.ok) process.exitCode = 1;
       }
+      break;
+    }
+    case 'ux': {
+      const dir = designDir();
+      const [sub, kind, id] = args._;
+      if (sub === 'job' && kind === 'add') {
+        const j = addJob(dir, { id: str(args.id), qui: str(args.qui), quand: str(args.quand), veux: str(args.veux), pour: str(args.pour), priorite: str(args.priorite) });
+        console.log(`✓ Job « ${j.id} »${j.priorite === 1 ? ' (prioritaire)' : ''} : quand ${j.quand}, je veux ${j.veux}, pour ${j.pour}`);
+      } else if (sub === 'contexte' && kind === 'add') {
+        const c = addContexte(dir, { id: str(args.id), nom: str(args.nom), mains: str(args.mains), yeux: str(args.yeux), attention: str(args.attention), environnement: str(args.environnement), activer: str(args.activer), note: str(args.note),
+          ...(args['cible-min'] !== undefined ? { cibleMin: Number(args['cible-min']) } : {}), ...(args['texte-min'] !== undefined ? { texteMin: Number(args['texte-min']) } : {}), ...(args['actions-max'] !== undefined ? { actionsMax: Number(args['actions-max']) } : {}),
+          ...(args['sans-saisie'] ? { saisie: false } : {}), ...(args.pouce ? { pouce: true } : {}), ...(str(args.theme) ? { theme: str(args.theme) } : {}) });
+        const g = c.effectives;
+        console.log(`✓ Contexte « ${c.nom} » (${c.id}) → cibles ≥ ${g.cibleMin} px${g.texteMin ? `, texte ≥ ${g.texteMin} px` : ''}${g.actionsMax ? `, ${g.actionsMax} actions max à l'écran` : ''}${g.saisie ? '' : ', aucune saisie'}${g.pouce ? ', à portée du pouce' : ''}${g.theme ? `, thème ${g.theme}` : ''}${c.activer ? `\nActivé dans le prototype par : ${c.activer}` : '\nSi le prototype a un mode dédié, dis comment l\'ouvrir : --activer "#voiture" ou --activer "Mode voiture"'}`);
+      } else if (sub === 'ecran' && kind === 'add') {
+        const e = addEcran(dir, { id: str(args.id), nom: str(args.nom), voir: str(args.voir), action: str(args.action) });
+        console.log(`✓ Écran « ${e.nom} » : en 1 s → ${e.voir} · action principale → « ${e.action} »`);
+      } else if (sub === 'flux' && kind === 'add') {
+        const f = addFlux(dir, { id: str(args.id), nom: str(args.nom), job: str(args.job), contexte: str(args.contexte), depart: str(args.depart), etapes: [].concat(args.etape || []).filter(x => typeof x === 'string'), budget: str(args.budget), succes: str(args.succes), critere: str(args.critere) });
+        console.log(`✓ Flux « ${f.nom} » (${f.id}) : ${f.etapes.length} étape(s), budget ${f.budget} geste(s).\nIl sera joué par getdesign ux jouer <fichier.html> et getdesign check --parcours.`);
+      } else if (sub === 'remove') {
+        console.log(removeUx(dir, kind, id) ? `✓ Retiré : ${kind} ${id}` : `Rien à retirer (${kind} ${id}).`);
+      } else if (sub === 'jouer') {
+        const ux = readUx(dir);
+        if (!ux.flux.length) throw new Error('Aucun flux dans design/ux.json : /design-ux, puis getdesign ux flux add …');
+        let target = kind;
+        if (!target || !/\.html?$/i.test(target)) {
+          const vid = findVersion(dir, target || 'latest');
+          const meta = JSON.parse(readFileSync(join(dir, 'versions', vid, 'meta.json'), 'utf8'));
+          target = join(dir, 'versions', vid, currentFile(meta));
+        }
+        const viewport = args.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+        const r = await checkFile(target, { design: dir, app: false, ux, viewport, log: m => console.log(m) });
+        saveRun(dir, relative(dir, resolve(target)), r.info.ux || []);
+        if (args.json) console.log(JSON.stringify({ ok: !r.problems.some(x => x.level !== 'avertissement'), runs: r.info.ux, problems: r.problems }, null, 2));
+        else console.log(formatCheck(r, { title: `\nFlux UX joués sur ${relative(process.cwd(), resolve(target))}` }));
+        if (r.problems.some(x => x.level === 'bloquant' || x.level === 'erreur')) process.exitCode = 1;
+      } else {
+        const r = checkUx(dir);
+        if (args.json) console.log(JSON.stringify(r, null, 2)); else console.log(formatUx(r));
+        if (!r.ok) process.exitCode = 1;
+      }
+      break;
+    }
+    case 'focus': {
+      const dir = designDir();
+      const [a, b, ...more] = args._;
+      if (a === 'valider' || a === 'show') {
+        if (!b) throw new Error(`getdesign focus ${a} <fichier.html>`);
+        const r = validateFocus(dir, b);
+        if (r.fiche) console.log(`Fiche : ${relative(process.cwd(), r.fiche)}`);
+        if (r.ok) console.log(`✓ Focus rempli : ${r.refs.length} capture(s) regardée(s), ${r.items.length} amélioration(s), dont appliquée(s) : ${r.items.filter(i => /\[appliqu/i.test(i)).length}.`);
+        else { console.log('✖ Focus incomplet :'); for (const w of r.why) console.log(`  - ${w}`); process.exitCode = 1; }
+        break;
+      }
+      if (!a || !/\.html?$/i.test(a) || !b) throw new Error('getdesign focus <fichier.html> "<élément touché>" [--selector ".zone"] [--clic "texte ou sélecteur"]… | focus valider <fichier>');
+      const element = [b, ...more].join(' ');
+      const viewport = args.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+      console.log(`Focus sur « ${element} » : rendu réel ${viewport.width}×${viewport.height}, recherche ciblée, composition mesurée…`);
+      const r = await runFocus(dir, a, element, {
+        selector: str(args.selector), clicks: [].concat(args.clic || []).map(String), viewport, waitMs: Number(args.attente) || 900, log: m => console.log(m),
+        bankSearch: q => searchBank(q, { limit: 6 }).map(h => h.kind === 'item' ? `${h.entry.id} · ${h.entry.name} (${h.site?.title || h.entry.site}) : ${h.entry.spec}` : `${h.entry.id} · ${h.entry.title} : ${h.entry.why || ''}`),
+      });
+      console.log(formatFocus(r));
+      console.log(`\nFiche : ${relative(process.cwd(), r.fiche)}`);
+      console.log('Maintenant : regarde la capture du rendu et au moins 3 captures de référence, remplis « Refs regardées », « Pattern retenu »,');
+      console.log('« Améliorations » (3 à 5, priorisées, la première [appliquée]), applique, puis getdesign qa. Vérifie avec getdesign focus valider.');
+      break;
+    }
+    case 'qa': {
+      const dir = designDir();
+      const [a, b] = args._;
+      if (a === 'valider' || a === 'show') {
+        if (!b) throw new Error(`getdesign qa ${a} <fichier.html>`);
+        if (a === 'show') { console.log(formatQa(readQa(dir, b))); break; }
+        const r = validateQa(dir, b);
+        console.log(formatQa(r.journal));
+        const fo = validateFocus(dir, b);
+        if (fo.fiche && !fo.ok) { r.ok = false; r.why.push(...fo.why.map(w => `Focus : ${w}`)); }
+        else if (fo.fiche) console.log(`Focus : ${fo.items.length} amélioration(s), ${fo.refs.length} référence(s) regardée(s).`);
+        if (r.ok) console.log('✓ Visual QA validée : le rendu capturé est celui que tu livres.');
+        else { console.log('✖ Visual QA refusée :'); for (const w of r.why) console.log(`  - ${w}`); process.exitCode = 1; }
+        break;
+      }
+      if (!a || !/\.html?$/i.test(a)) throw new Error('getdesign qa <fichier.html> [--note "ce que tu as vu et corrigé"] | qa valider <fichier> | qa show <fichier>');
+      const { dir: shots, n } = nextPassDir(dir, a);
+      const viewport = args.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+      console.log(`Passe ${n} de Visual QA : rendu réel ${viewport.width}×${viewport.height}, parcours joué, captures de chaque état…`);
+      const r = await checkFile(a, { design: dir, walk: true, app: true, screens: screensOf(dir), shotsDir: shots, viewport, log: m => console.log(m) });
+      const { pass } = recordPass(dir, a, r, { note: args.note || '' });
+      console.log(formatCheck(r, { title: `Passe ${n}` }));
+      console.log(`\nCaptures : ${relative(process.cwd(), shots)}/ (${pass.captures.length} état(s)).`);
+      console.log('Regarde CHAQUE capture en directeur artistique intransigeant, à côté des références du benchmark :');
+      for (const q of DA_GRID) console.log(`  · ${q}`);
+      console.log('Puis corrige par soustraction et recalibrage, et relance : getdesign qa <fichier> --note "ce que tu as vu et corrigé". Valide avec getdesign qa valider <fichier>.');
+      if (pass.counts.bloquant || pass.counts.erreur) process.exitCode = 1;
       break;
     }
     case 'finition': {

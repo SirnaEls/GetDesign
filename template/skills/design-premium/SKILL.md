@@ -29,6 +29,7 @@ Puis la **synthèse croisée** : quelle mécanique on prend à qui, et ce qui re
 5. `interdits.md` : 6 à 8 règles binaires JAMAIS / TOUJOURS tirées du domaine et des refs.
 
 ## 4. Lois non négociables (mesurées par `getdesign check` et `getdesign qa`)
+- **Les besoins d'abord** : chaque flux de `ux.json` passe (`getdesign ux jouer`), dans son budget de gestes et avec les seuils de son contexte. Aucune décision visuelle ne rajoute un geste, ne cache l'action principale ou ne fait lire quand les yeux sont pris.
 - **Un seul point focal** par écran : le héros est monumental (≥ 1,5 × le niveau suivant), pas un décor.
 - **Zéro placeholder IA** : ni avatar à initiale, ni tuile dégradée, ni icône dans un rond de couleur, ni carte dans une carte, ni badge fluo. Sans vraie photo : typographique, architectural, éditorial, lumière, matière.
 - **Zones de sécurité** : aucun filigrane, texte de fond ou visuel ne touche un contrôle, une barre ou une métadonnée. Pas de texte décoratif en pseudo-élément.

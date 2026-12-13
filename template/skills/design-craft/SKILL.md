@@ -8,7 +8,7 @@ description: Rend toi-même (Claude Code, sans coût d'API) UNE direction d'écr
 Trois propositions moyennes valent moins qu'une seule poussée au bout. Ici, c'est toi qui fais le rendu (aucun appel API : ça passe par l'abonnement de l'utilisateur), et tu ne le présentes que lorsqu'il tient, posé à côté des meilleures références trouvées par la recherche.
 
 ## Avant de commencer
-1. `design/concept.md` rempli (`/design-concept`) et `getdesign research` au vert (`/design-research`). Sans ça, tu rends la version à battre.
+1. `getdesign ux` au vert (`/design-ux` : jobs, contextes, flux à budget de gestes), `design/concept.md` rempli (`/design-concept`) et `getdesign research` au vert (`/design-research`). Sans ça, tu rends la version à battre, pour personne en particulier.
 2. Lis tout : `concept.md`, `vision.md`, `rules.md`, `design/taste.md` (goût de CE projet), les fiches de la banque citées dans le moodboard (`bank_get` via le MCP ou `getdesign bank show <id>`), et regarde les captures des références hors catégorie.
 3. `getdesign critique --refs` : la liste des 2 ou 3 images de référence de niveau (d'abord des écrans d'apps publiées, puis un site hors catégorie). Ouvre-les (Read). C'est la barre. Pas un style à copier : un niveau d'exécution (typographie, rythme, matière, détails, mouvement) et, pour une app, un niveau produit (navigation, élément persistant, images, transitions). Si la barre ne contient aucune app publiée, fais d'abord `getdesign apps search` puis `apps add --use` (voir `/design-research`, passe 1 bis).
 
@@ -33,6 +33,7 @@ Contrôle, puis enregistre :
 ```bash
 getdesign check design/work/<ecran>-v1.html --parcours   # bloquant ou erreur : corrige d'abord
 getdesign lint design/work/<ecran>-v1.html               # tout hors tokens est une décision à justifier ou à corriger
+getdesign ux jouer design/work/<ecran>-v1.html           # les flux de ux.json passent dans leur budget et leur contexte (inclus dans --parcours)
 getdesign propose "<la demande de l'écran>" --file design/work/<ecran>-v1.html --screen "<Écran>" --by claude --reading design/work/lecture.json
 ```
 La commande crée la version, fait la capture et des images pendant l'animation d'entrée (`claude-1.t0150.jpg`, `.t0600`, `.t1200`, `.t2400`).

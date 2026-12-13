@@ -12,6 +12,7 @@ Code des composants/pages, capture d'écran, ou page qui tourne en local (utilis
 `design-savoir-faire/anti-slop.md` et `finitions.md` toujours ; le fichier du domaine le plus faible ensuite. Pour l'accessibilité ou la performance en profondeur, les skills `externes/` (accessibility, web-design-guidelines, core-web-vitals) et les MCP `playwright` ou `chrome-devtools` s'ils sont installés. Vérifie les contrastes avec `color_check` plutôt qu'à l'œil.
 
 ## Grille (note chaque axe sur 5, avec la preuve)
+0. **Besoins (avant tout le reste)** : `getdesign ux jouer` sur le rendu. Chaque flux de `ux.json` passe-t-il dans son budget de gestes et les seuils de son contexte ? Puis parcours cognitif du job n° 1, étape par étape (sait-on quoi faire, voit-on l'action, comprend-on que ça a marché, peut-on revenir ?). Un défaut ici passe avant tous les autres axes (voir `/design-ux`, « Audit »).
 1. **Fidélité à la vision** : est-ce qu'on reconnaît les 3 mots de `vision.md` ? Est-ce que ça pourrait être n'importe quel SaaS ?
 2. **Tokens** : valeurs en dur (hex, px hors échelle, polices) ? Liste-les avec fichier:ligne.
 3. **Hiérarchie** : un seul point focal par écran, 3 niveaux de texte max, action principale évidente.

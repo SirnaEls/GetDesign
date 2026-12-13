@@ -6,7 +6,7 @@ description: Applique le design system du projet pendant le développement de fe
 # Appliquer le design system en développant
 
 ## Avant de coder
-1. Lis `design/rules.md` (règles du projet en premier), `design/vision.md` → "Direction retenue", et le parcours concerné dans `design/parcours.md`.
+1. Lis `design/rules.md` (règles du projet en premier), `design/vision.md` → "Direction retenue", le parcours concerné dans `design/parcours.md`, et `getdesign ux` : à quel job répond la feature, dans quel contexte d'usage (seuils de cibles, de texte, saisie), avec quel budget de gestes. Une feature qui ne sert aucun job écrit : demande lequel, ou ajoute-le (`getdesign ux job add`) avec son flux.
 2. Regarde les tokens disponibles (`design/build/tokens.json`), les primitifs de l'archétype actif s'il y en a un (`design/archetype/primitives.html` + ses interdits dans `pack.md` ; `getdesign pack` les résume) et les composants de référence (`design/components/`, puis ceux déjà présents dans le code de l'app). Réutilise avant de créer : un composant absent se dérive des primitifs (mêmes tokens, mêmes rayons, même rythme). Relis-les à chaque nouvel écran : c'est quand le code métier s'accumule que les réflexes génériques reviennent.
 3. Si une version a été retenue pour cet écran dans `design/versions/*/meta.json` (`adopted`), pars de ce fichier et des commentaires `feedback`.
 
@@ -20,6 +20,6 @@ description: Applique le design system du projet pendant le développement de fe
 - Mouvement : reprends les micro-interactions de la version adoptée (`meta.json` → `readings` → `mouvement`) et les patterns `motion` du moodboard, avec `prefers-reduced-motion`.
 
 ## Après
-- Passe la checklist de `design-review` sur ce que tu viens d'écrire et corrige avant de rendre la main.
+- Si l'app tourne en local, `getdesign ux jouer <url ou fichier>` sur les flux touchés, puis passe la checklist de `design-review` sur ce que tu viens d'écrire et corrige avant de rendre la main.
 - Si tu as créé un composant réutilisable, ajoute une démo HTML dans `design/components/<nom>.html` (lien `/tokens.css`) pour qu'il apparaisse dans le Studio.
 - Si l'utilisateur a exprimé une préférence durable ("jamais de modale pour ça"), ajoute-la dans `rules.md` → "Règles du projet".

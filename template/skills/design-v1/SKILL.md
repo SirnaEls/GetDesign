@@ -14,6 +14,9 @@ Tu fais tout, sans t'arrêter pour demander, sauf si le brief est vide et qu'auc
 ## 1. Contexte (5 min)
 `design_context` (ou lis `design/brief.md`, `vision.md`, `parcours.md`, `cahier-des-charges.md`, `rules.md`, `taste.md`, et le code de l'app s'il existe : ses données réelles, ses images, ses écrans). Liste les écrans du parcours principal et le contenu réel disponible (noms, images, textes, données d'API publiques).
 
+## 1 bis. Besoins d'abord (10 min)
+Si `getdesign ux` n'est pas vert : `/design-ux`, en version courte. Le job n° 1 et 1 ou 2 autres, les contextes d'usage réels et ce qu'ils interdisent (mains, yeux, attention), la hiérarchie des écrans clés (voir en 1 s, une action principale), et au moins un flux testable par job prioritaire, avec son budget de gestes. Tout le reste (concept, recherche, rendu) se pose sur ces flux.
+
 ## 2. Concept court (10 min)
 Si `concept.md` est vide : `/design-concept`, en version courte. L'idée en une phrase, la version à battre (les **clichés du sujet**, pas les codes produit), le moment signature, 8 qualités. Une seule règle : le concept sera porté au niveau des meilleures apps, il ne remplace pas ce niveau.
 Puis `getdesign concept check` : il compare le concept à ceux déjà produits par getdesign sur d'autres projets et cherche les clichés du sujet (couleurs, motifs, palette des tokens). S'il signale une ressemblance, change l'idée, pas seulement les mots.
@@ -40,6 +43,7 @@ Lis `design-savoir-faire/niveau-produit.md`, `anti-slop.md` et le fichier du poi
 
 ## 5. Le prototype complet (le gros du temps)
 Un seul fichier HTML autonome, mobile d'abord (390 px), qui s'ouvre sur un téléphone :
+- **Les flux de `ux.json` jouables** : chaque écran porte son `data-screen`, chaque contrôle un nom (texte ou `aria-label`), chaque mode de contexte s'ouvre comme dit dans `--activer`, le succès de chaque flux est visible. Le chemin du job n° 1 tient dans son budget.
 - **Tous les écrans du parcours principal** avec la navigation réelle entre eux, l'élément persistant, les feuilles, les états (vide, aucun résultat, chargement si utile).
 - **Tout le contenu réel** : la liste complète (pas 6 lignes d'exemple), les vraies images en base64 ou servies par `/design/assets/`, des textes vrais. Une recherche qui marche sur ce contenu.
 - **Les interactions qui font « app »** : appui, transitions continues (l'objet touché devient l'écran suivant), glisser, élément persistant qui se pilote au pouce, retour, toast, haptique légère, `prefers-reduced-motion`.
@@ -50,7 +54,9 @@ Un seul fichier HTML autonome, mobile d'abord (390 px), qui s'ouvre sur un tél�
 ```bash
 getdesign check design/work/prototype-v1.html --parcours   # charge, joue le parcours, capture chaque état
 getdesign lint design/work/prototype-v1.html               # couleurs, polices, rayons, espacements hors tokens
+getdesign ux jouer design/work/prototype-v1.html           # chaque flux, geste par geste, dans son contexte (déjà inclus dans --parcours)
 ```
+Une erreur UX (geste en trop, cible trop petite pour le contexte, champ à taper en conduite, succès non atteint) passe AVANT toute finition visuelle : un rendu beau qui rate son job n° 1 n'est pas une v1.
 Corrige tout ce qui est bloquant ou en erreur (écrans actifs en double, texte sous la barre, cibles < 44 px, débordement, contraste, reduced-motion) AVANT la critique : `getdesign critique` refuse un rendu cassé. Regarde les captures des états (`design/work/check/`), pas le code.
 
 ## 6. Enregistrer, critiquer, finir (15 min)
@@ -74,7 +80,7 @@ Ne conclus jamais que le premier jet est déjà fini : si `valider` refuse, reti
 Après chaque étape : `getdesign status --note "<ce qui est fait, ce qui reste>"`, pour qu'une autre session reprenne sans enquête.
 
 ## 7. Livrer
-Donne à l'utilisateur, en quelques lignes : un lien ou un fichier qu'il ouvre sur son téléphone (Artifact si l'environnement le permet, sinon le fichier HTML), 3 ou 4 captures mobiles, l'idée en une phrase, ce qu'on peut tester, les notes du critique et ce qui reste. Puis : « on itère à partir de là » (`/design-iterate`).
+Donne à l'utilisateur, en quelques lignes : un lien ou un fichier qu'il ouvre sur son téléphone (Artifact si l'environnement le permet, sinon le fichier HTML), 3 ou 4 captures mobiles, les flux UX joués (gestes / budget), l'idée en une phrase, ce qu'on peut tester, les notes du critique et ce qui reste. Puis : « on itère à partir de là » (`/design-iterate`).
 
 ## Garde-fous
 - Les exemples de ce skill et du savoir-faire montrent une forme de raisonnement, jamais une solution à reprendre. Si ta direction ressemble à un exemple, à un projet précédent ou au premier cliché du sujet (pour une app religieuse : or, vert, motifs géométriques), recommence-la.

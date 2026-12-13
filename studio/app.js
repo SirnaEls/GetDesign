@@ -19,7 +19,7 @@ const api = async (path, opts = {}) => {
 // La Banque est à part : elle est commune à tous les projets.
 const NAV = [
   { id: 'accueil', items: [['projet', 'Accueil']] },
-  { id: 'concept', step: 1, title: 'Concept', items: [['vision', 'Vision & concept']] },
+  { id: 'concept', step: 1, title: 'Besoins & concept', items: [['ux', 'Besoins & parcours'], ['vision', 'Vision & concept']] },
   { id: 'refs', step: 2, title: 'Références', items: [['moodboard', 'Moodboard'], ['importer', 'Ajouter des liens']] },
   { id: 'ecrans', step: 3, title: 'Écrans', items: [['versions', 'Propositions'], ['gout', 'Ton goût'], ['banc', 'Banc d\'essai']] },
   { id: 'ds', step: 4, title: 'Design system', items: [['couleurs', 'Couleurs'], ['typo', 'Typographie'], ['composants', 'Composants'], ['marque', 'Marque'], ['regles', 'Règles']] },
@@ -219,7 +219,7 @@ function steps(d) {
   const chosen = sc.filter(s => s.status === 'choisi').length;
   const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
   return {
-    concept: filled('concept') ? { state: 'done', label: 'Concept posé' } : filled('brief') || filled('vision') ? { state: 'wip', label: 'Brief commencé, concept à écrire' } : { state: 'todo', label: 'Rien d\'écrit' },
+    concept: filled('concept') && d.ux?.ok ? { state: 'done', label: `Besoins joués (${plural(d.ux.flux.length, 'flux')}), concept posé` } : filled('concept') ? { state: 'wip', label: 'Concept posé, besoins et flux UX à écrire' } : d.ux?.ok ? { state: 'wip', label: 'Besoins posés, concept à écrire' } : filled('brief') || filled('vision') ? { state: 'wip', label: 'Brief commencé, besoins à écrire' } : { state: 'todo', label: 'Rien d\'écrit' },
     refs: d.audit?.ok ? { state: 'done', label: `${plural(refs, 'référence')}, recherche suffisante` } : refs ? { state: 'wip', label: `${plural(refs, 'référence')}, encore trop mince` } : { state: 'todo', label: 'Moodboard vide' },
     ecrans: sc.length && chosen === sc.length ? { state: 'done', label: `${chosen}/${sc.length} écrans choisis` } : d.versions?.length ? { state: 'wip', label: `${chosen}/${sc.length || 0} écrans choisis · ${plural(d.versions.length, 'proposition')}` } : { state: 'todo', label: 'Aucune proposition' },
     ds: !p.tokensDefault && (p.components || []).length ? { state: 'done', label: `Direction « ${p.direction?.nom || 'à la main'} » · ${plural(p.components.length, 'composant')}` } : !p.tokensDefault ? { state: 'wip', label: 'Direction choisie, composants à extraire' } : { state: 'todo', label: 'Valeurs par défaut' },
@@ -229,6 +229,7 @@ function steps(d) {
 /** La seule chose à faire maintenant, avec la commande à lancer dans Claude Code et la page où regarder. */
 function nextAction(d) {
   const p = d.project || {}, st = steps(d), sc = p.screens || [];
+  if (st.concept.state !== 'done' && (filled(d, 'brief') || filled(d, 'vision')) && !d.ux?.ok) return { step: 1, title: 'Poser les besoins avant de dessiner', why: 'Pour qui, pour faire quoi, dans quelle situation, en combien de gestes : le design sera joué contre ces flux.', cmd: '/design-ux', href: 'ux', cta: 'Ouvrir Besoins & parcours' };
   if (st.concept.state !== 'done') return { step: 1, title: 'Poser le concept', why: 'L\'IA doit comprendre le produit, l\'idée et le moment signature avant de dessiner quoi que ce soit.', cmd: st.concept.state === 'todo' ? '/design-brief' : '/design-concept', href: 'vision', cta: 'Ouvrir Vision & concept' };
   if (st.refs.state !== 'done') return { step: 2, title: 'Trouver des références de haut niveau', why: 'Claude cherche seul, scrape et garde le meilleur dans le moodboard et la Banque. Sans ça, les propositions restent génériques.', cmd: '/design-research', href: 'moodboard', cta: 'Ouvrir le moodboard' };
   if (!d.versions?.length) return { step: 3, title: 'Faire naître une première direction', why: 'Claude Code rend une direction complète à partir du concept et des références, puis la passe en finition.', cmd: '/design-craft', href: 'versions', cta: 'Ouvrir les propositions' };
@@ -256,7 +257,24 @@ function homeTop(d) {
       <a class="btn primary" href="#${n.href}"${n.screen ? ` data-goto-screen="${esc(n.screen)}"` : ''}>${esc(n.cta)} →</a></div></section>`;
 }
 
+const filled = (d, k) => d.docs?.[k] && !isBlank(d.docs[k].content);
+
 const pages = {
+  ux(d) {
+    const u = d.ux || { jobs: [], contextes: [], ecrans: [], flux: [], problems: [], tips: [] };
+    const run = id => (u.dernier?.runs || []).find(r => r.id === id);
+    const rl = c => { const g = u.rules?.[c.id] || {}; return [`cibles ≥ ${g.cibleMin} px`, g.texteMin && `texte ≥ ${g.texteMin} px`, g.actionsMax && `${g.actionsMax} actions max`, g.saisie === false && 'aucune saisie', g.pouce && 'à portée du pouce', g.theme && `thème ${g.theme}`].filter(Boolean).join(' · '); };
+    const ctxName = id => u.contextes.find(c => c.id === id)?.nom || id;
+    const status = u.ok ? '<span class="pill ok">Prêt à dessiner</span>' : `<span class="pill todo">${u.problems.length} manque(s)</span>`;
+    const doc = d.docs?.ux;
+    return head('Besoins & parcours', 'On ne dessine pas pour dessiner : pour qui, pour faire quoi, dans quelle situation, en combien de gestes. Rempli par <code>/design-ux</code> ; chaque flux est joué sur le rendu par <code>getdesign ux jouer</code>.', status) +
+      (u.problems.length ? `<section class="panel" style="padding:14px 18px"><b>Avant de dessiner</b><ul>${u.problems.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${u.tips.length ? `<div class="m">${u.tips.map(esc).join('<br>')}</div>` : ''}</section>` : u.tips.length ? `<section class="panel" style="padding:14px 18px"><div class="m">${u.tips.map(esc).join('<br>')}</div></section>` : '') +
+      `<h2 class="sec">Jobs <small>ce que les personnes veulent accomplir</small></h2><div class="docs">${u.jobs.map(j => `<article class="panel doc"><div class="doc-meta"><span class="label">${j.priorite === 1 ? 'Prioritaire' : 'Job'}${j.qui ? ` · ${esc(j.qui)}` : ''}</span></div><p>Quand <b>${esc(j.quand)}</b>, je veux <b>${esc(j.veux)}</b>, pour ${esc(j.pour)}.</p></article>`).join('') || '<p class="m">Aucun job.</p>'}</div>` +
+      `<h2 class="sec">Contextes d'usage <small>ce qui est occupé, et les seuils qui en découlent</small></h2><div class="docs">${u.contextes.map(c => `<article class="panel doc"><div class="doc-meta"><span class="label">${esc(c.nom)}</span></div><p>${[c.mains && `Mains ${esc(c.mains)}`, c.yeux && `yeux ${esc(c.yeux)}`, c.attention && `attention ${esc(c.attention)}`, c.environnement && esc(c.environnement)].filter(Boolean).join(' · ')}</p><div class="m">${esc(rl(c))}</div></article>`).join('') || '<p class="m">Aucun contexte : les seuils restent ceux d\'un bureau.</p>'}</div>` +
+      (u.ecrans.length ? `<h2 class="sec">Hiérarchie des écrans</h2><div class="docs">${u.ecrans.map(e => `<article class="panel doc"><div class="doc-meta"><span class="label">${esc(e.nom)}</span></div><p><b>En 1 s :</b> ${esc(e.voir)}</p><p><b>Action principale :</b> ${esc(e.action)}</p></article>`).join('')}</div>` : '') +
+      `<h2 class="sec">Flux testés ${u.dernier ? `<small>joués sur ${esc(u.dernier.file)}</small>` : ''}</h2><div class="docs">${u.flux.map(f => { const r = run(f.id); return `<article class="panel doc"><div class="doc-meta"><span class="label">${esc(f.nom)}${f.contexte ? ` · ${esc(ctxName(f.contexte))}` : ''}</span>${r ? `<span class="pill ${r.ok ? 'ok' : 'ko'}">${r.ok ? '✓' : '✖ en échec ·'} ${r.gestes}/${f.budget} geste${f.budget > 1 ? 's' : ''}</span>` : `<span class="pill wip">pas encore joué · budget ${f.budget}</span>`}</div><p>${esc(f.critere)}</p><div class="m">${(f.etapes || []).map(e => esc(`${e.ecran ? `${e.ecran} › ` : ''}${e.cible}`)).join(' → ')} ⇒ ${esc(f.succes)}</div></article>`; }).join('') || '<p class="m">Aucun flux.</p>'}</div>` +
+      (doc && !isBlank(doc.content) ? `<h2 class="sec">Le raisonnement <small>design/ux.md</small></h2><article class="panel doc md">${md(doc.content)}</article>` : '');
+  },
   projet(d) {
     const p = d.project || {};
     if (p.error) return head('Projet', '') + `<div class="status err">${esc(p.error)}</div>`;
@@ -500,7 +518,7 @@ const pages = {
       const fam = famOf(rd?.famille);
       const tags = rd ? `${rd.famille ? `<span class="tag">${esc(fam?.name || rd.famille)}</span>` : ''}${rd._exploration ? '<span class="tag explore" title="Piste d\'exploration : ignore ton goût appris et change de famille">exploration</span>' : ''}` : '';
       const cr = cur.critic?.[k];
-      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary title="Note de la critique : banalité de 0 à 10, plus c'est bas, plus la proposition est originale. Premium : plus c'est haut, mieux c'est.">Banalité ${cr.banal}/10 <span class="m">(bas = original)</span>${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}${cr.niveauVsRefs !== undefined ? ` · face aux refs ${cr.niveauVsRefs}/10` : ''}</summary>${(cr.ecartRefs || []).map(x => `<div>· écart avec les refs : ${esc(x)}</div>`).join('')}${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
+      const critic = cr ? `<details class="critic ${(cr.sousLeSeuil ?? cr.banal >= 6) ? 'warn' : ''}"><summary title="Note de la critique : banalité de 0 à 10, plus c'est bas, plus la proposition est originale. Premium : plus c'est haut, mieux c'est.">Banalité ${cr.banal}/10 <span class="m">(bas = original)</span>${cr.premium !== undefined ? ` · premium ${cr.premium}/10` : ''}${cr.avant !== undefined ? ` · repris (avant : banal ${cr.avant}/10)` : ''}${cr.pasMieuxQueFroid ? ' · pas mieux qu\'un prompt à froid' : ''}${cr.sansMomentSignature ? ' · moment signature absent' : ''}${cr.besoinsNonServis ? ' · ne sert pas les besoins' : ''}${cr.niveauVsRefs !== undefined ? ` · face aux refs ${cr.niveauVsRefs}/10` : ''}</summary>${(cr.frictions || []).map(x => `<div>· friction : ${esc(x)}</div>`).join('')}${(cr.ecartRefs || []).map(x => `<div>· écart avec les refs : ${esc(x)}</div>`).join('')}${[...(cr.signes || []), ...(cr.signals || [])].map(x => `<div>· ${esc(x)}</div>`).join('')}${cr.propre ? `<div><b>À préserver</b> ${esc(cr.propre)}</div>` : ''}</details>` : '';
       const fr = (cur.frames || []).filter(f => f.startsWith(k + '.t'));
       const frames = fr.length ? `<div class="frames" title="Entrée animée : images pendant le chargement">${fr.map(f => `<a href="${B}/design/versions/${esc(cur.id)}/${esc(f)}?v=${state.stamp}" target="_blank"><img src="${B}/design/versions/${esc(cur.id)}/${esc(f)}?v=${state.stamp}" alt="" loading="lazy"><span>${Number(f.match(/\.t(\d+)/)[1])} ms</span></a>`).join('')}</div>` : '';
       const why = fb.verdict ? `<input class="f reason" data-reason value="${esc(fb.reason || '')}" placeholder="${fb.verdict === 'keep' ? 'Pourquoi tu la gardes' : 'Pourquoi tu la rejettes'}, en une phrase (nourrit ton goût sur ce projet)">` : '';

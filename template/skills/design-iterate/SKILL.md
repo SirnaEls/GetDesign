@@ -35,6 +35,7 @@ Puis, toi :
 ## 3. Appliquer
 - Le retour de l'utilisateur, pleinement : « plus grand » veut dire franchement plus grand.
 - Plus les améliorations `[appliquée]` de la fiche (hiérarchie, espacement, point focal, micro-interactions).
+- Si le retour casserait un flux de `ux.json` (un geste de plus sur le job n° 1, une cible trop petite pour le contexte, du texte à lire en conduite), dis-le à l'utilisateur et propose la version qui respecte les deux ; s'il maintient, mets à jour le flux (`getdesign ux flux add`, même id) plutôt que de le laisser échouer en silence.
 - Garde tout ce qu'il n'a pas remis en cause ; ne défais jamais un retour précédent. Reste dans les tokens ; si la direction évolue (nouvelle couleur), mets à jour `:root` et dis-le.
 - Charge le savoir-faire du sujet, et seulement celui-là : `design-savoir-faire/mise-en-page.md` (composition), `mouvement.md` (micro-interactions), `typographie.md`, `couleur.md`, `finitions.md`, `anti-slop.md` ; une technique précise : `externes/INDEX.md`.
 
@@ -43,6 +44,7 @@ Puis, toi :
 getdesign qa design/work/vN+1/ecran.html
 getdesign qa design/work/vN+1/ecran.html --note "ce que j'ai vu et corrigé"
 getdesign focus valider design/work/vN+1/ecran.html   # fiche remplie, fichier modifié depuis le focus
+getdesign ux jouer design/work/vN+1/ecran.html        # l'itération ne casse aucun flux (gestes, cibles, contexte)
 getdesign qa valider design/work/vN+1/ecran.html      # refusée aussi si le focus est incomplet
 ```
 Regarde chaque capture à côté des refs de la fiche : l'élément tient-il la comparaison ? Sinon, une passe de plus. Relance `getdesign focus` sur le nouveau fichier si tu veux mesurer l'après (les points appliqués doivent avoir disparu du diagnostic).
